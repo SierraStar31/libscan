@@ -113,7 +113,7 @@ Buka [http://localhost:3000](http://localhost:3000).
 **Anggota**
 
 - `/scan` memindai QR lewat kamera atau input kode manual, menampilkan pratinjau, lalu mencatat pinjaman setelah tombol Pinjam ditekan.
-- `/my-loans` menampilkan ringkasan, tab Aktif/Riwayat/Denda, perpanjangan sekali, dan tombol "Tambahkan pengingat ke kalender" yang langsung membuka Calendar di iPhone atau mengunduh berkas `.ics` di desktop.
+- `/my-loans` menampilkan ringkasan, tab Aktif/Riwayat/Denda, perpanjangan sekali, dan tombol "Tambahkan pengingat ke kalender" yang membuka Calendar di iPhone, membuka Google Kalender dengan acara terisi di Android, atau mengunduh berkas `.ics` di desktop.
 - `/my-reservations` menampilkan posisi antrean, batas ambil, dan pembatalan reservasi.
 
 **Petugas dan admin**

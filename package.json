@@ -15,7 +15,9 @@
     "db:studio": "prisma studio",
     "db:reset": "prisma migrate reset --force && prisma db seed",
     "audit:360": "node scripts/audit-360.mjs",
-    "audit:keyboard": "node scripts/audit-keyboard.mjs"
+    "audit:keyboard": "node scripts/audit-keyboard.mjs",
+    "snapshots": "node scripts/snapshot-html.mjs",
+    "snapshots:serve": "python3 -m http.server 4173 -d .docs/ui-snapshots"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

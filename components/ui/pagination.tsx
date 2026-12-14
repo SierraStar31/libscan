@@ -36,7 +36,7 @@ export function Pagination({
         <Link
           href={makeHref(page - 1)}
           rel="prev"
-          className="inline-flex h-9 items-center rounded-field border border-line px-3 text-sm text-ink-soft hover:bg-surface"
+          className="inline-flex h-11 items-center rounded-field border border-line px-3 text-sm text-ink-soft hover:bg-surface"
         >
           Sebelumnya
         </Link>
@@ -53,7 +53,7 @@ export function Pagination({
             href={makeHref(item)}
             aria-current={item === page ? "page" : undefined}
             className={cn(
-              "inline-flex size-9 items-center justify-center rounded-field border text-sm",
+              "inline-flex size-11 items-center justify-center rounded-field border text-sm",
               item === page
                 ? "border-brand-700 bg-brand-700 font-semibold text-white"
                 : "border-line text-ink-soft hover:bg-surface",
@@ -68,7 +68,7 @@ export function Pagination({
         <Link
           href={makeHref(page + 1)}
           rel="next"
-          className="inline-flex h-9 items-center rounded-field border border-line px-3 text-sm text-ink-soft hover:bg-surface"
+          className="inline-flex h-11 items-center rounded-field border border-line px-3 text-sm text-ink-soft hover:bg-surface"
         >
           Berikutnya
         </Link>

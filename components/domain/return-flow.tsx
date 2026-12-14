@@ -156,7 +156,7 @@ export function ReturnFlow() {
 
           {showResult && result ? (
             <div className="mt-4 rounded-card border border-line bg-paper p-4">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted">
+              <p className="text-xs font-medium text-muted">
                 Hasil terbaru
               </p>
               <p className="mt-1 text-base font-semibold text-ink">{result.title}</p>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState, useCallback, useState } from "react";
 import { borrowAction, previewCopyAction, type BorrowState } from "@/lib/actions/loans";
 import { isValidCopyCode } from "@/lib/copy-code";
+import { CalendarLink } from "@/components/domain/calendar-link";
 import { Alert } from "@/components/ui/alert";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -101,7 +102,7 @@ export function ScanFlow() {
       <div className="mx-auto w-full max-w-md px-4 py-8">
         <div className="rounded-card border border-line bg-paper p-1.5">
           <div className="rounded-[10px] border border-brand-700/25 px-5 py-6">
-            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted">
+            <p className="text-xs font-medium text-muted">
               Bukti peminjaman
             </p>
             <h1 className="mt-2 text-xl font-semibold leading-snug text-ink">
@@ -133,13 +134,13 @@ export function ScanFlow() {
         </div>
 
         <div className="mt-4 grid gap-2">
-          <a
-            href={`/api/loans/${loan.id}/calendar`}
-            className={buttonStyles("secondary", "md")}
-          >
-            <Icon name="calendar" className="size-4" />
-            Tambahkan pengingat ke kalender
-          </a>
+          <CalendarLink
+            loanId={loan.id}
+            title={loan.title}
+            code={loan.code}
+            dueDate={loan.dueDate}
+            size="md"
+          />
           <Link href="/my-loans" className={buttonStyles("secondary", "md")}>
             Lihat Pinjaman Saya
           </Link>
@@ -305,7 +306,7 @@ export function ScanFlow() {
                 setPreview(null);
                 setManual("");
               }}
-              className="text-sm font-medium text-brand-700 underline-offset-4 hover:underline"
+              className="inline-flex min-h-11 items-center text-sm font-medium text-brand-700 underline-offset-4 hover:underline"
             >
               Ganti buku
             </button>

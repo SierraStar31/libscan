@@ -48,7 +48,7 @@ export default async function BookDetailPage({ params }: PageProps<"/books/[id]"
 
       <div className="mt-4 grid gap-6 lg:grid-cols-[1.5fr_1fr]">
         <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">
+          <p className="text-xs font-medium text-muted">
             {book.category}
           </p>
           <h1 className="mt-2 font-serif text-3xl leading-tight tracking-tight text-ink">

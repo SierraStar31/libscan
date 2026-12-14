@@ -158,7 +158,7 @@ export function LoginForm({
 
       {demoMode && demoAccounts.length > 0 ? (
         <div className="mt-6 border-t border-line pt-4">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">
+          <p className="text-xs font-medium text-muted">
             Mode demo: masuk cepat
           </p>
           <div className="mt-2 grid gap-2">
@@ -167,7 +167,7 @@ export function LoginForm({
                 <input type="hidden" name="email" value={account.email} />
                 <button
                   type="submit"
-                  className="flex w-full items-center justify-between gap-3 rounded-field border border-line px-3 py-2 text-left text-sm text-ink-soft transition-colors hover:border-brand-700/40 hover:bg-brand-50"
+                  className="flex min-h-11 w-full items-center justify-between gap-3 rounded-field border border-line px-3 py-2 text-left text-sm text-ink-soft transition-colors hover:border-brand-700/40 hover:bg-brand-50"
                 >
                   <span className="font-medium text-ink">{account.label}</span>
                   <span className="text-xs text-muted">{account.hint}</span>

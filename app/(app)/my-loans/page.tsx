@@ -156,7 +156,15 @@ export default async function MyLoansPage({ searchParams }: PageProps<"/my-loans
 
         {tab === "history" ? (
           history.length === 0 ? (
-            <EmptyState title="Belum ada riwayat" />
+            <EmptyState
+              title="Belum ada riwayat pinjaman"
+              description="Pinjaman yang sudah dikembalikan atau ditandai hilang akan tercatat di sini."
+              action={
+                <Link href="/books" className={buttonStyles("primary", "md")}>
+                  Cari buku
+                </Link>
+              }
+            />
           ) : (
             <Card>
               <CardHeader title="Riwayat pinjaman" />
@@ -211,7 +219,10 @@ export default async function MyLoansPage({ searchParams }: PageProps<"/my-loans
 
         {tab === "fines" ? (
           fines.length === 0 ? (
-            <EmptyState title="Tidak ada denda" />
+            <EmptyState
+              title="Tidak ada denda"
+              description="Denda muncul bila buku dikembalikan terlambat atau ditandai hilang."
+            />
           ) : (
             <Card>
               <CardHeader

@@ -122,7 +122,9 @@ export default async function DashboardPage({
               </Link>
             </div>
             {data.attention.overdue.length === 0 ? (
-              <p className="mt-2 text-sm text-muted">Belum ada data</p>
+              <p className="mt-2 text-sm text-muted">
+                Tidak ada pinjaman yang terlambat.
+              </p>
             ) : (
               <ul className="mt-2 space-y-2">
                 {data.attention.overdue.map((item) => (
@@ -151,7 +153,9 @@ export default async function DashboardPage({
               </Link>
             </div>
             {data.attention.dueToday.length === 0 ? (
-              <p className="mt-2 text-sm text-muted">Belum ada data</p>
+              <p className="mt-2 text-sm text-muted">
+                Tidak ada pinjaman yang jatuh tempo hari ini.
+              </p>
             ) : (
               <ul className="mt-2 space-y-2">
                 {data.attention.dueToday.map((item) => (
@@ -177,7 +181,9 @@ export default async function DashboardPage({
               </Link>
             </div>
             {data.attention.expiring.length === 0 ? (
-              <p className="mt-2 text-sm text-muted">Belum ada data</p>
+              <p className="mt-2 text-sm text-muted">
+                Tidak ada reservasi yang mendekati batas ambil.
+              </p>
             ) : (
               <ul className="mt-2 space-y-2">
                 {data.attention.expiring.map((item) => (
@@ -207,8 +213,8 @@ export default async function DashboardPage({
                   aria-current={period === value ? "page" : undefined}
                   className={
                     period === value
-                      ? "rounded-field bg-brand-700 px-2.5 py-1 text-xs font-medium text-white"
-                      : "rounded-field border border-line px-2.5 py-1 text-xs text-ink-soft hover:bg-surface"
+                      ? "inline-flex min-h-11 items-center rounded-field bg-brand-700 px-3 text-xs font-medium text-white"
+                      : "inline-flex min-h-11 items-center rounded-field border border-line px-3 text-xs text-ink-soft hover:bg-surface"
                   }
                 >
                   {value} hari
@@ -227,7 +233,9 @@ export default async function DashboardPage({
           <CardHeader title="Buku terpopuler" description={`${period} hari terakhir`} />
           <CardBody className="p-0">
             {data.topBooks.length === 0 ? (
-              <p className="px-5 py-6 text-sm text-muted">Belum ada data</p>
+              <p className="px-5 py-6 text-sm text-muted">
+                Belum ada pinjaman pada periode ini.
+              </p>
             ) : (
               <Table className="min-w-0">
                 <THead>
@@ -257,7 +265,9 @@ export default async function DashboardPage({
           <CardHeader title="Paling banyak diantre" />
           <CardBody className="p-0">
             {data.mostReserved.length === 0 ? (
-              <p className="px-5 py-6 text-sm text-muted">Belum ada data</p>
+              <p className="px-5 py-6 text-sm text-muted">
+                Belum ada antrean reservasi.
+              </p>
             ) : (
               <Table className="min-w-0">
                 <THead>

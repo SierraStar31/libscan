@@ -71,7 +71,7 @@ export function DismissibleBanner({
           window.sessionStorage.setItem(storageKey, "1");
           emit();
         }}
-        className="rounded-badge p-0.5 hover:bg-black/5"
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-field hover:bg-black/5"
       >
         <Icon name="close" className="size-4" />
       </button>

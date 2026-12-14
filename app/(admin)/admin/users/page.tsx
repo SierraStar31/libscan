@@ -7,6 +7,7 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { buttonStyles } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Field } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
@@ -121,32 +122,41 @@ export default async function AdminUsersPage({
         action="/admin/users"
         className="grid gap-2 rounded-card border border-line bg-paper p-3 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_auto]"
       >
-        <div className="relative">
-          <Icon
-            name="search"
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-          />
-          <Input
-            name="q"
-            defaultValue={q}
-            placeholder="Cari NIM, nama, atau email"
-            aria-label="Cari akun"
-            className="pl-9"
-          />
-        </div>
-        <Select name="role" defaultValue={role ?? ""} aria-label="Filter peran">
-          <option value="">Semua peran</option>
-          <option value="MEMBER">Anggota</option>
-          <option value="STAFF">Petugas</option>
-          <option value="ADMIN">Admin</option>
-        </Select>
-        <Select name="status" defaultValue={status ?? ""} aria-label="Filter status">
-          <option value="">Semua status</option>
-          <option value="ACTIVE">Aktif</option>
-          <option value="PENDING">Menunggu verifikasi</option>
-          <option value="INACTIVE">Nonaktif</option>
-        </Select>
-        <button type="submit" className={buttonStyles("primary", "md")}>
+        <Field id="q" label="Cari akun">
+          <div className="relative">
+            <Icon
+              name="search"
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+            />
+            <Input
+              id="q"
+              name="q"
+              defaultValue={q}
+              placeholder="Cari NIM, nama, atau email"
+              className="pl-9"
+            />
+          </div>
+        </Field>
+        <Field id="role" label="Peran">
+          <Select id="role" name="role" defaultValue={role ?? ""}>
+            <option value="">Semua peran</option>
+            <option value="MEMBER">Anggota</option>
+            <option value="STAFF">Petugas</option>
+            <option value="ADMIN">Admin</option>
+          </Select>
+        </Field>
+        <Field id="status" label="Status">
+          <Select id="status" name="status" defaultValue={status ?? ""}>
+            <option value="">Semua status</option>
+            <option value="ACTIVE">Aktif</option>
+            <option value="PENDING">Menunggu verifikasi</option>
+            <option value="INACTIVE">Nonaktif</option>
+          </Select>
+        </Field>
+        <button
+          type="submit"
+          className={buttonStyles("primary", "md", "self-end")}
+        >
           Terapkan
         </button>
       </form>

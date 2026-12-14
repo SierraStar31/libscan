@@ -12,6 +12,30 @@ function escapeIcs(value: string) {
     .replace(/\r?\n/g, "\\n");
 }
 
+function foldLine(line: string) {
+  const encoder = new TextEncoder();
+  if (encoder.encode(line).length <= 75) return line;
+
+  const parts: string[] = [];
+  let current = "";
+  let bytes = 0;
+
+  for (const char of line) {
+    const charBytes = encoder.encode(char).length;
+    if (bytes + charBytes > 75) {
+      parts.push(current);
+      current = ` ${char}`;
+      bytes = 1 + charBytes;
+    } else {
+      current += char;
+      bytes += charBytes;
+    }
+  }
+  if (current) parts.push(current);
+
+  return parts.join("\r\n");
+}
+
 function ymd(value: Date) {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: TIMEZONE,
@@ -29,7 +53,7 @@ function stamp(value: Date) {
 
 export async function GET(
   _request: Request,
-  { params }: RouteContext<"/api/loans/[id]/calendar">,
+  { params }: RouteContext<"/api/loans/[id]/calendar.ics">,
 ) {
   const user = await getSessionUser();
   if (!user) {
@@ -68,7 +92,6 @@ export async function GET(
     "VERSION:2.0",
     "PRODID:-//LibScan//Perpustakaan Universitas Mulia//ID",
     "CALSCALE:GREGORIAN",
-    "METHOD:PUBLISH",
     "BEGIN:VEVENT",
     `UID:loan-${loan.id}@libscan.local`,
     `DTSTAMP:${stamp(new Date())}`,
@@ -90,11 +113,14 @@ export async function GET(
     "END:VCALENDAR",
   ];
 
-  return new Response(`${lines.join("\r\n")}\r\n`, {
+  const body = `${lines.map(foldLine).join("\r\n")}\r\n`;
+
+  return new Response(body, {
     headers: {
       "Content-Type": "text/calendar; charset=utf-8",
       "Content-Disposition": `inline; filename="jatuh-tempo-${loan.copy.code}.ics"`,
-      "Cache-Control": "no-store",
+      "Content-Length": String(new TextEncoder().encode(body).length),
+      "Cache-Control": "private, no-cache",
     },
   });
 }

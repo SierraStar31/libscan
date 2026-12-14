@@ -145,7 +145,10 @@ export default async function MyReservationsPage({
 
         {tab === "history" ? (
           history.length === 0 ? (
-            <EmptyState title="Belum ada riwayat reservasi" />
+            <EmptyState
+              title="Belum ada riwayat reservasi"
+              description="Reservasi yang selesai, dibatalkan, atau hangus akan tercatat di sini."
+            />
           ) : (
             <Card>
               <CardHeader title="Riwayat reservasi" />

@@ -13,7 +13,7 @@ export function Table({ children, className }: { children: ReactNode; className?
 
 export function THead({ children }: { children: ReactNode }) {
   return (
-    <thead className="bg-surface text-xs font-semibold uppercase tracking-wide text-muted">
+    <thead className="bg-surface text-xs font-semibold text-muted">
       {children}
     </thead>
   );

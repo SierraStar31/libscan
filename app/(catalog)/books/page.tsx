@@ -3,6 +3,7 @@ import Link from "next/link";
 import { BookCard } from "@/components/domain/book-card";
 import { buttonStyles } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Field } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
@@ -75,38 +76,44 @@ export default async function BooksPage({ searchParams }: PageProps<"/books">) {
         action="/books"
         className="mt-6 grid gap-3 rounded-card border border-line bg-paper p-4 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_auto]"
       >
-        <div className="relative">
-          <Icon
-            name="search"
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-          />
-          <Input
-            name="q"
-            defaultValue={q}
-            placeholder="Judul, penulis, atau ISBN"
-            aria-label="Kata kunci pencarian"
-            className="pl-9"
-          />
-        </div>
+        <Field id="q" label="Cari buku">
+          <div className="relative">
+            <Icon
+              name="search"
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+            />
+            <Input
+              id="q"
+              name="q"
+              defaultValue={q}
+              placeholder="Judul, penulis, atau ISBN"
+              className="pl-9"
+            />
+          </div>
+        </Field>
 
-        <Select name="category" defaultValue={category} aria-label="Filter kategori">
-          <option value="">Semua kategori</option>
-          {categories.map((item) => (
-            <option key={item.category} value={item.category}>
-              {item.category} ({item.count})
-            </option>
-          ))}
-        </Select>
+        <Field id="category" label="Kategori">
+          <Select id="category" name="category" defaultValue={category}>
+            <option value="">Semua kategori</option>
+            {categories.map((item) => (
+              <option key={item.category} value={item.category}>
+                {item.category} ({item.count})
+              </option>
+            ))}
+          </Select>
+        </Field>
 
-        <Select name="sort" defaultValue={sort} aria-label="Urutan hasil">
-          {(Object.keys(sortLabels) as BookSort[]).map((value) => (
-            <option key={value} value={value}>
-              {sortLabels[value]}
-            </option>
-          ))}
-        </Select>
+        <Field id="sort" label="Urutkan">
+          <Select id="sort" name="sort" defaultValue={sort}>
+            {(Object.keys(sortLabels) as BookSort[]).map((value) => (
+              <option key={value} value={value}>
+                {sortLabels[value]}
+              </option>
+            ))}
+          </Select>
+        </Field>
 
-        <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-1">
+        <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-1">
           <label className="flex h-11 items-center gap-2 rounded-field border border-line px-3 text-sm text-ink-soft">
             <input
               type="checkbox"

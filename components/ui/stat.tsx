@@ -28,7 +28,7 @@ export function Stat({
 }) {
   const body = (
     <>
-      <span className="text-xs font-medium uppercase tracking-wide text-muted">
+      <span className="text-xs font-medium text-muted">
         {label}
       </span>
       <span className="mt-1 block text-2xl font-semibold tabular-nums text-ink">

@@ -19,8 +19,7 @@ export function TabLinks({
   className?: string;
 }) {
   return (
-    <div
-      role="tablist"
+    <nav
       aria-label={label}
       className={cn("flex gap-1 overflow-x-auto border-b border-line", className)}
     >
@@ -30,8 +29,6 @@ export function TabLinks({
           <Link
             key={item.href}
             href={item.href}
-            role="tab"
-            aria-selected={active}
             aria-current={active ? "page" : undefined}
             className={cn(
               "-mb-px inline-flex h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-sm transition-colors",
@@ -49,6 +46,6 @@ export function TabLinks({
           </Link>
         );
       })}
-    </div>
+    </nav>
   );
 }

@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonStyles } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Field } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
@@ -110,30 +111,37 @@ export default async function AdminFinesPage({
         className="grid gap-2 rounded-card border border-line bg-paper p-3 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_auto]"
       >
         <input type="hidden" name="tab" value={tab} />
-        <div className="relative">
-          <Icon
-            name="search"
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-          />
-          <Input
-            name="q"
-            defaultValue={q}
-            placeholder="Cari NIM atau nama"
-            aria-label="Cari anggota"
-            className="pl-9"
-          />
-        </div>
-        <Select name="type" defaultValue={type ?? ""} aria-label="Jenis denda">
-          <option value="">Semua jenis</option>
-          <option value="LATE">Keterlambatan</option>
-          <option value="LOST">Buku hilang</option>
-        </Select>
-        <div className="flex items-center">
+        <Field id="q" label="Cari anggota">
+          <div className="relative">
+            <Icon
+              name="search"
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+            />
+            <Input
+              id="q"
+              name="q"
+              defaultValue={q}
+              placeholder="Cari NIM atau nama"
+              className="pl-9"
+            />
+          </div>
+        </Field>
+        <Field id="type" label="Jenis denda">
+          <Select id="type" name="type" defaultValue={type ?? ""}>
+            <option value="">Semua jenis</option>
+            <option value="LATE">Keterlambatan</option>
+            <option value="LOST">Buku hilang</option>
+          </Select>
+        </Field>
+        <div className="flex items-end">
           <button type="submit" className={buttonStyles("primary", "md")}>
             Cari
           </button>
         </div>
-        <Link href="/admin/fines" className={buttonStyles("ghost", "md")}>
+        <Link
+          href="/admin/fines"
+          className={buttonStyles("ghost", "md", "self-end")}
+        >
           Hapus filter
         </Link>
       </form>

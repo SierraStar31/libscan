@@ -5,6 +5,7 @@ import { MarkLostButton } from "@/components/domain/mark-lost-button";
 import { Badge } from "@/components/ui/badge";
 import { buttonStyles } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Field } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
@@ -122,31 +123,37 @@ export default async function AdminLoansPage({
         action="/admin/loans"
         className="grid gap-2 rounded-card border border-line bg-paper p-3 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_auto]"
       >
-        <div className="relative">
-          <Icon
-            name="search"
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-          />
-          <Input
-            name="q"
-            defaultValue={q}
-            placeholder="Cari NIM, nama, judul, atau kode"
-            aria-label="Cari pinjaman"
-            className="pl-9"
-          />
-        </div>
-        <Select name="status" defaultValue={status ?? ""} aria-label="Filter status">
-          <option value="">Semua status</option>
-          <option value="active">Aktif</option>
-          <option value="returned">Dikembalikan</option>
-          <option value="lost">Hilang</option>
-        </Select>
-        <Select name="sort" defaultValue={sort} aria-label="Urutan">
-          <option value="due_asc">Jatuh tempo terdekat</option>
-          <option value="borrowed_desc">Terbaru dipinjam</option>
-          <option value="late_desc">Terlama terlambat</option>
-        </Select>
-        <div className="flex items-center gap-2">
+        <Field id="q" label="Cari pinjaman">
+          <div className="relative">
+            <Icon
+              name="search"
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+            />
+            <Input
+              id="q"
+              name="q"
+              defaultValue={q}
+              placeholder="Cari NIM, nama, judul, atau kode"
+              className="pl-9"
+            />
+          </div>
+        </Field>
+        <Field id="status" label="Status">
+          <Select id="status" name="status" defaultValue={status ?? ""}>
+            <option value="">Semua status</option>
+            <option value="active">Aktif</option>
+            <option value="returned">Dikembalikan</option>
+            <option value="lost">Hilang</option>
+          </Select>
+        </Field>
+        <Field id="sort" label="Urutkan">
+          <Select id="sort" name="sort" defaultValue={sort}>
+            <option value="due_asc">Jatuh tempo terdekat</option>
+            <option value="borrowed_desc">Terbaru dipinjam</option>
+            <option value="late_desc">Terlama terlambat</option>
+          </Select>
+        </Field>
+        <div className="flex items-end gap-2">
           <label className="flex h-11 items-center gap-2 rounded-field border border-line px-3 text-sm text-ink-soft">
             <input
               type="checkbox"
@@ -361,7 +368,7 @@ export default async function AdminLoansPage({
           </dl>
 
           <div className="mt-4">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
+            <h3 className="text-xs font-semibold text-muted">
               Linimasa
             </h3>
             <ol className="mt-2 space-y-1.5 border-l border-line pl-4 text-sm">

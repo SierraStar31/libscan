@@ -5,6 +5,7 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { buttonStyles } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Field } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
@@ -80,29 +81,33 @@ export default async function AdminBooksPage({
         action="/admin/books"
         className="grid gap-2 rounded-card border border-line bg-paper p-3 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_auto_auto]"
       >
-        <div className="relative">
-          <Icon
-            name="search"
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-          />
-          <Input
-            name="q"
-            defaultValue={q}
-            placeholder="Cari judul, penulis, atau ISBN"
-            aria-label="Cari judul"
-            className="pl-9"
-          />
-        </div>
-        <Select name="category" defaultValue={category} aria-label="Filter kategori">
-          <option value="">Semua kategori</option>
-          {categories.map((item) => (
-            <option key={item.category} value={item.category}>
-              {item.category}
-            </option>
-          ))}
-        </Select>
+        <Field id="q" label="Cari judul">
+          <div className="relative">
+            <Icon
+              name="search"
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+            />
+            <Input
+              id="q"
+              name="q"
+              defaultValue={q}
+              placeholder="Cari judul, penulis, atau ISBN"
+              className="pl-9"
+            />
+          </div>
+        </Field>
+        <Field id="category" label="Kategori">
+          <Select id="category" name="category" defaultValue={category}>
+            <option value="">Semua kategori</option>
+            {categories.map((item) => (
+              <option key={item.category} value={item.category}>
+                {item.category}
+              </option>
+            ))}
+          </Select>
+        </Field>
         {isAdmin ? (
-          <label className="flex h-11 items-center gap-2 rounded-field border border-line px-3 text-sm text-ink-soft">
+          <label className="flex h-11 items-center gap-2 self-end rounded-field border border-line px-3 text-sm text-ink-soft">
             <input
               type="checkbox"
               name="hidden"
@@ -115,7 +120,10 @@ export default async function AdminBooksPage({
         ) : (
           <span />
         )}
-        <button type="submit" className={buttonStyles("primary", "md")}>
+        <button
+          type="submit"
+          className={buttonStyles("primary", "md", "self-end")}
+        >
           Terapkan
         </button>
       </form>

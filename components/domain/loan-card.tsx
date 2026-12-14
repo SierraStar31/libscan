@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { renewLoanAction, type RenewState } from "@/lib/actions/loans";
+import { CalendarLink } from "@/components/domain/calendar-link";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { Icon } from "@/components/ui/icons";
 import { formatDate, formatRupiah } from "@/lib/format";
 
 export type LoanCardData = {
@@ -31,18 +31,6 @@ function DueBadge({ daysLeft, overdue }: { daysLeft: number; overdue: boolean })
   if (daysLeft === 0) return <Badge tone="warning">Jatuh tempo hari ini</Badge>;
   if (daysLeft <= 2) return <Badge tone="warning">Sisa {daysLeft} hari</Badge>;
   return <Badge tone="success">Sisa {daysLeft} hari</Badge>;
-}
-
-function CalendarButton({ loan }: { loan: LoanCardData }) {
-  return (
-    <a
-      href={`/api/loans/${loan.id}/calendar`}
-      className={buttonStyles("secondary", "sm")}
-    >
-      <Icon name="calendar" className="size-4" />
-      Tambahkan pengingat ke kalender
-    </a>
-  );
 }
 
 function RenewDialog({ loan }: { loan: LoanCardData }) {
@@ -145,7 +133,12 @@ export function LoanCard({ loan }: { loan: LoanCardData }) {
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <RenewDialog loan={loan} />
-        <CalendarButton loan={loan} />
+        <CalendarLink
+          loanId={loan.id}
+          title={loan.title}
+          code={loan.code}
+          dueDate={loan.dueDate}
+        />
         <Link
           href={`/books/${loan.bookId}`}
           className={buttonStyles("ghost", "sm")}
