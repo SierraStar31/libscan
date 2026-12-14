@@ -1,0 +1,168 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { BookCard } from "@/components/domain/book-card";
+import { buttonStyles } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Icon } from "@/components/ui/icons";
+import { Input } from "@/components/ui/input";
+import { Pagination } from "@/components/ui/pagination";
+import { Select } from "@/components/ui/select";
+import {
+  listBooks,
+  listCategories,
+  parseSort,
+  type BookSort,
+} from "@/lib/queries/books";
+import { cn } from "@/lib/cn";
+
+export const instant = false;
+
+export const metadata: Metadata = {
+  title: "Katalog buku",
+};
+
+const sortLabels: Record<BookSort, string> = {
+  title_asc: "Judul A-Z",
+  title_desc: "Judul Z-A",
+  newest: "Terbaru ditambahkan",
+};
+
+export default async function BooksPage({ searchParams }: PageProps<"/books">) {
+  const params = await searchParams;
+  const q = typeof params.q === "string" ? params.q : "";
+  const category = typeof params.category === "string" ? params.category : "";
+  const availableOnly = params.available === "1";
+  const sort = parseSort(typeof params.sort === "string" ? params.sort : undefined);
+  const page = Math.max(1, Number(params.page) || 1);
+
+  const [result, categories] = await Promise.all([
+    listBooks({ q, category: category || undefined, availableOnly, sort, page }),
+    listCategories(),
+  ]);
+
+  const hasFilter = Boolean(q || category || availableOnly);
+
+  const makeHref = (nextPage: number) => {
+    const sp = new URLSearchParams();
+    if (q) sp.set("q", q);
+    if (category) sp.set("category", category);
+    if (availableOnly) sp.set("available", "1");
+    if (sort !== "title_asc") sp.set("sort", sort);
+    if (nextPage > 1) sp.set("page", String(nextPage));
+    const query = sp.toString();
+    return query ? `/books?${query}` : "/books";
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-serif text-3xl tracking-tight text-ink">
+            Katalog buku
+          </h1>
+          <p className="mt-1.5 text-sm text-muted">
+            Cari judul, penulis, atau ISBN. Ketersediaan dihitung dari eksemplar
+            fisik.
+          </p>
+        </div>
+        <p className="text-sm text-muted">
+          {result.total} judul ditemukan
+        </p>
+      </div>
+
+      <form
+        method="get"
+        action="/books"
+        className="mt-6 grid gap-3 rounded-card border border-line bg-paper p-4 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_auto]"
+      >
+        <div className="relative">
+          <Icon
+            name="search"
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+          />
+          <Input
+            name="q"
+            defaultValue={q}
+            placeholder="Judul, penulis, atau ISBN"
+            aria-label="Kata kunci pencarian"
+            className="pl-9"
+          />
+        </div>
+
+        <Select name="category" defaultValue={category} aria-label="Filter kategori">
+          <option value="">Semua kategori</option>
+          {categories.map((item) => (
+            <option key={item.category} value={item.category}>
+              {item.category} ({item.count})
+            </option>
+          ))}
+        </Select>
+
+        <Select name="sort" defaultValue={sort} aria-label="Urutan hasil">
+          {(Object.keys(sortLabels) as BookSort[]).map((value) => (
+            <option key={value} value={value}>
+              {sortLabels[value]}
+            </option>
+          ))}
+        </Select>
+
+        <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-1">
+          <label className="flex h-11 items-center gap-2 rounded-field border border-line px-3 text-sm text-ink-soft">
+            <input
+              type="checkbox"
+              name="available"
+              value="1"
+              defaultChecked={availableOnly}
+              className="size-4 rounded-badge border-line accent-brand-700"
+            />
+            Hanya yang tersedia
+          </label>
+          <button type="submit" className={buttonStyles("primary", "md")}>
+            Terapkan
+          </button>
+        </div>
+      </form>
+
+      {hasFilter ? (
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+          <span className="text-muted">Filter aktif</span>
+          <Link
+            href="/books"
+            className="font-medium text-brand-700 underline-offset-4 hover:underline"
+          >
+            Hapus filter
+          </Link>
+        </div>
+      ) : null}
+
+      <div className="mt-6">
+        {result.items.length === 0 ? (
+          <EmptyState
+            title="Tidak ada buku yang cocok"
+            description="Coba kata kunci lain, atau hapus filter kategori dan ketersediaan."
+            action={
+              hasFilter ? (
+                <Link href="/books" className={buttonStyles("secondary", "md")}>
+                  Hapus filter
+                </Link>
+              ) : null
+            }
+          />
+        ) : (
+          <div className={cn("grid gap-4 sm:grid-cols-2 lg:grid-cols-3")}>
+            {result.items.map((book) => (
+              <BookCard key={book.id} book={book} />
+            ))}
+          </div>
+        )}
+      </div>
+
+      <Pagination
+        page={result.page}
+        totalPages={result.totalPages}
+        makeHref={makeHref}
+        className="mt-8 justify-center"
+      />
+    </div>
+  );
+}

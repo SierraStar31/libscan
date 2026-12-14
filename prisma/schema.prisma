@@ -1,0 +1,191 @@
+// Skema LibScan, diturunkan dari .docs/ERD.mmd
+// ID = UUID. Waktu disimpan UTC. Uang = bilangan bulat rupiah.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  MEMBER
+  STAFF
+  ADMIN
+}
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  INACTIVE
+}
+
+enum TokenType {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+enum CopyStatus {
+  AVAILABLE
+  BORROWED
+  RESERVED
+  LOST
+}
+
+enum LoanStatus {
+  ACTIVE
+  RETURNED
+  LOST
+}
+
+enum FineType {
+  LATE
+  LOST
+}
+
+enum ReservationStatus {
+  WAITING
+  READY
+  FULFILLED
+  EXPIRED
+  CANCELLED
+}
+
+model User {
+  id                String              @id @default(uuid()) @db.Uuid
+  nim               String?             @unique
+  email             String              @unique
+  name              String
+  password          String
+  role              Role                @default(MEMBER)
+  status            UserStatus          @default(PENDING)
+  emailVerifiedAt   DateTime?
+  passwordChangedAt DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  tokens            VerificationToken[]
+  loans             Loan[]              @relation("LoanMember")
+  confirmedReturns  Loan[]              @relation("LoanReturnedBy")
+  markedLost        Loan[]              @relation("LoanLostBy")
+  receivedPayments  Fine[]              @relation("FinePaidBy")
+  reservations      Reservation[]
+
+  @@index([role, status])
+  @@index([name])
+}
+
+model VerificationToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  type      TokenType
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@index([expiresAt])
+}
+
+model Book {
+  id        String        @id @default(uuid()) @db.Uuid
+  title     String
+  author    String
+  category  String
+  isbn      String?
+  price     Int
+  deletedAt DateTime?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  copies       BookCopy[]
+  reservations Reservation[]
+
+  @@index([deletedAt])
+  @@index([category])
+  @@index([title])
+  @@index([author])
+}
+
+model BookCopy {
+  id          String     @id @default(uuid()) @db.Uuid
+  bookId      String     @db.Uuid
+  code        String     @unique @default(dbgenerated("next_book_copy_code()"))
+  status      CopyStatus @default(AVAILABLE)
+  qrPrintedAt DateTime?
+  createdAt   DateTime   @default(now())
+
+  book         Book          @relation(fields: [bookId], references: [id])
+  loans        Loan[]
+  reservations Reservation[]
+
+  @@index([bookId, status])
+}
+
+model Loan {
+  id           String     @id @default(uuid()) @db.Uuid
+  userId       String     @db.Uuid
+  copyId       String     @db.Uuid
+  status       LoanStatus @default(ACTIVE)
+  borrowedAt   DateTime   @default(now())
+  dueDate      DateTime
+  renewCount   Int        @default(0)
+  returnedAt   DateTime?
+  returnedById String?    @db.Uuid
+  lostAt       DateTime?
+  lostById     String?    @db.Uuid
+
+  user       User     @relation("LoanMember", fields: [userId], references: [id])
+  copy       BookCopy @relation(fields: [copyId], references: [id])
+  returnedBy User?    @relation("LoanReturnedBy", fields: [returnedById], references: [id])
+  lostBy     User?    @relation("LoanLostBy", fields: [lostById], references: [id])
+  fine       Fine?
+
+  @@index([userId, status])
+  @@index([copyId, status])
+  @@index([dueDate])
+  @@index([status, borrowedAt])
+}
+
+model Fine {
+  id        String   @id @default(uuid()) @db.Uuid
+  loanId    String   @unique @db.Uuid
+  type      FineType
+  amount    Int
+  paid      Boolean  @default(false)
+  paidAt    DateTime?
+  paidById  String?  @db.Uuid
+  note      String?
+  createdAt DateTime @default(now())
+
+  loan   Loan  @relation(fields: [loanId], references: [id])
+  paidBy User? @relation("FinePaidBy", fields: [paidById], references: [id])
+
+  @@index([paid, createdAt])
+  @@index([type])
+}
+
+model Reservation {
+  id          String            @id @default(uuid()) @db.Uuid
+  userId      String            @db.Uuid
+  bookId      String            @db.Uuid
+  copyId      String?           @db.Uuid
+  status      ReservationStatus @default(WAITING)
+  createdAt   DateTime          @default(now())
+  readyAt     DateTime?
+  expiresAt   DateTime?
+  cancelledAt DateTime?
+
+  user User      @relation(fields: [userId], references: [id])
+  book Book      @relation(fields: [bookId], references: [id])
+  copy BookCopy? @relation(fields: [copyId], references: [id])
+
+  @@index([bookId, status, createdAt])
+  @@index([userId, status])
+  @@index([status, expiresAt])
+}

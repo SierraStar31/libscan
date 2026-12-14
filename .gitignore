@@ -30,7 +30,7 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files
 .env*
 
 # vercel
@@ -39,3 +39,18 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+.mimocode
+.docs
+
+/lib/generated/prisma
+
+# artefak agent-skills dari Prisma CLI
+/.agents
+/.claude
+/.windsurf
+/skills-lock.json
+
+# keluaran graphify (artefak generate, bisa dibangun ulang)
+/graphify-out
+.graphify_*
