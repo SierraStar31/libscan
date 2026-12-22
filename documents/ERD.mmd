@@ -1,0 +1,110 @@
+%% ERD Sistem Peminjaman Buku Mandiri dengan QR Code (PostgreSQL + Prisma)
+%% ID = UUID. Waktu disimpan UTC. Uang = bilangan bulat rupiah. Tanda "nullable" = boleh kosong.
+%% ENUM
+%%   Role: MEMBER, STAFF, ADMIN
+%%   UserStatus: PENDING, ACTIVE, INACTIVE
+%%   TokenType: VERIFY_EMAIL, RESET_PASSWORD
+%%   CopyStatus: AVAILABLE, BORROWED, RESERVED, LOST
+%%   LoanStatus: ACTIVE, RETURNED, LOST  (terlambat tidak disimpan: ACTIVE dan dueDate < sekarang)
+%%   FineType: LATE, LOST
+%%   ReservationStatus: WAITING, READY, FULFILLED, EXPIRED, CANCELLED
+%% OBJEK DATABASE TAMBAHAN (migrasi SQL)
+%%   loan_one_active_per_copy: unique Loan(copyId) WHERE status = 'ACTIVE'
+%%   reservation_one_active_per_user_book: unique Reservation(userId, bookId) WHERE status IN ('WAITING','READY')
+%%   book_copy_code_seq: sequence kode eksemplar (BK-000123)
+
+erDiagram
+    User ||--o{ VerificationToken : "memiliki"
+    User ||--o{ Loan : "meminjam"
+    User ||--o{ Reservation : "mereservasi"
+    User |o--o{ Loan : "mengonfirmasi kembali"
+    User |o--o{ Loan : "menandai hilang"
+    User |o--o{ Fine : "menerima pembayaran"
+    Book ||--o{ BookCopy : "memiliki"
+    Book ||--o{ Reservation : "diantre"
+    BookCopy ||--o{ Loan : "dipinjam"
+    BookCopy |o--o{ Reservation : "ditahan untuk"
+    Loan ||--o| Fine : "menimbulkan"
+
+    User {
+        uuid id PK
+        string nim UK "nullable, kosong untuk STAFF dan ADMIN"
+        string email UK
+        string name
+        string password "hash bcrypt"
+        Role role
+        UserStatus status
+        datetime emailVerifiedAt "nullable"
+        datetime passwordChangedAt "nullable"
+        datetime createdAt
+        datetime updatedAt
+    }
+
+    VerificationToken {
+        uuid id PK
+        uuid userId FK
+        TokenType type
+        string tokenHash UK "SHA-256"
+        datetime expiresAt
+        datetime usedAt "nullable"
+        datetime createdAt
+    }
+
+    Book {
+        uuid id PK
+        string title
+        string author
+        string category
+        string isbn "nullable"
+        int price "wajib"
+        datetime deletedAt "nullable, soft delete"
+        datetime createdAt
+        datetime updatedAt
+    }
+
+    BookCopy {
+        uuid id PK
+        uuid bookId FK
+        string code UK "BK-NNNNNN"
+        CopyStatus status
+        datetime qrPrintedAt "nullable"
+        datetime createdAt
+    }
+
+    Loan {
+        uuid id PK
+        uuid userId FK
+        uuid copyId FK
+        LoanStatus status
+        datetime borrowedAt
+        datetime dueDate
+        int renewCount "default 0"
+        datetime returnedAt "nullable"
+        uuid returnedById FK "nullable, User"
+        datetime lostAt "nullable"
+        uuid lostById FK "nullable, User"
+    }
+
+    Fine {
+        uuid id PK
+        uuid loanId FK,UK
+        FineType type
+        int amount
+        boolean paid "default false"
+        datetime paidAt "nullable"
+        uuid paidById FK "nullable, User"
+        string note "nullable"
+        datetime createdAt
+    }
+
+    Reservation {
+        uuid id PK
+        uuid userId FK
+        uuid bookId FK
+        uuid copyId FK "nullable, BookCopy"
+        ReservationStatus status
+        datetime createdAt
+        datetime readyAt "nullable"
+        datetime expiresAt "nullable"
+        datetime cancelledAt "nullable"
+    }

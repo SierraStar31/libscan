@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Def_P09" targetNamespace="http://bpmn.io/schema/bpmn">
+<bpmn:collaboration id="Collab_P09"><bpmn:participant id="Pool_P09" name="P-09 Pengingat Jatuh Tempo" processRef="Proc_P09"/></bpmn:collaboration>
+<bpmn:process id="Proc_P09" isExecutable="false"><bpmn:laneSet id="LS_P09">
+<bpmn:lane id="Lane0" name="Anggota"><bpmn:flowNodeRef>s</bpmn:flowNodeRef><bpmn:flowNodeRef>a</bpmn:flowNodeRef><bpmn:flowNodeRef>c</bpmn:flowNodeRef><bpmn:flowNodeRef>e</bpmn:flowNodeRef></bpmn:lane>
+<bpmn:lane id="Lane1" name="Sistem"><bpmn:flowNodeRef>b</bpmn:flowNodeRef></bpmn:lane>
+</bpmn:laneSet>
+<bpmn:startEvent id="s" name="Punya pinjaman aktif"><bpmn:outgoing>F1</bpmn:outgoing></bpmn:startEvent>
+<bpmn:userTask id="a" name="Tekan Tambah ke Kalender"><bpmn:incoming>F1</bpmn:incoming><bpmn:outgoing>F2</bpmn:outgoing></bpmn:userTask>
+<bpmn:serviceTask id="b" name="Buat file .ics atau tautan Google Kalender"><bpmn:incoming>F2</bpmn:incoming><bpmn:outgoing>F3</bpmn:outgoing></bpmn:serviceTask>
+<bpmn:userTask id="c" name="Simpan ke aplikasi kalender"><bpmn:incoming>F3</bpmn:incoming><bpmn:outgoing>F4</bpmn:outgoing></bpmn:userTask>
+<bpmn:endEvent id="e" name="Pengingat tersimpan"><bpmn:incoming>F4</bpmn:incoming></bpmn:endEvent>
+<bpmn:sequenceFlow id="F1" name="" sourceRef="s" targetRef="a"/>
+<bpmn:sequenceFlow id="F2" name="" sourceRef="a" targetRef="b"/>
+<bpmn:sequenceFlow id="F3" name="" sourceRef="b" targetRef="c"/>
+<bpmn:sequenceFlow id="F4" name="" sourceRef="c" targetRef="e"/>
+</bpmn:process><bpmndi:BPMNDiagram id="Dia_P09"><bpmndi:BPMNPlane id="Plane_P09" bpmnElement="Collab_P09">
+<bpmndi:BPMNShape id="Pool_P09_di" bpmnElement="Pool_P09" isHorizontal="true"><dc:Bounds x="100" y="80" width="980" height="300"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="Lane0_di" bpmnElement="Lane0" isHorizontal="true"><dc:Bounds x="130" y="80" width="950" height="150"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="Lane1_di" bpmnElement="Lane1" isHorizontal="true"><dc:Bounds x="130" y="230" width="950" height="150"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="s_di" bpmnElement="s"><dc:Bounds x="232" y="137" width="36" height="36"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="a_di" bpmnElement="a"><dc:Bounds x="370" y="115" width="120" height="80"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="b_di" bpmnElement="b"><dc:Bounds x="550" y="265" width="120" height="80"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="c_di" bpmnElement="c"><dc:Bounds x="730" y="115" width="120" height="80"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="e_di" bpmnElement="e"><dc:Bounds x="952" y="137" width="36" height="36"/></bpmndi:BPMNShape>
+<bpmndi:BPMNEdge id="F1_di" bpmnElement="F1"><di:waypoint x="268" y="155"/><di:waypoint x="370" y="155"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="F2_di" bpmnElement="F2"><di:waypoint x="490" y="155"/><di:waypoint x="520" y="155"/><di:waypoint x="520" y="305"/><di:waypoint x="550" y="305"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="F3_di" bpmnElement="F3"><di:waypoint x="670" y="305"/><di:waypoint x="700" y="305"/><di:waypoint x="700" y="155"/><di:waypoint x="730" y="155"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="F4_di" bpmnElement="F4"><di:waypoint x="850" y="155"/><di:waypoint x="952" y="155"/></bpmndi:BPMNEdge>
+</bpmndi:BPMNPlane></bpmndi:BPMNDiagram></bpmn:definitions>

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Def_P01" targetNamespace="http://bpmn.io/schema/bpmn">
+<bpmn:collaboration id="Collab_P01"><bpmn:participant id="Pool_P01" name="P-01 Registrasi dan Verifikasi Akun" processRef="Proc_P01"/></bpmn:collaboration>
+<bpmn:process id="Proc_P01" isExecutable="false"><bpmn:laneSet id="LS_P01">
+<bpmn:lane id="Lane0" name="Calon Anggota"><bpmn:flowNodeRef>s</bpmn:flowNodeRef><bpmn:flowNodeRef>a</bpmn:flowNodeRef><bpmn:flowNodeRef>f</bpmn:flowNodeRef><bpmn:flowNodeRef>r</bpmn:flowNodeRef></bpmn:lane>
+<bpmn:lane id="Lane1" name="Sistem"><bpmn:flowNodeRef>b</bpmn:flowNodeRef><bpmn:flowNodeRef>g1</bpmn:flowNodeRef><bpmn:flowNodeRef>e1</bpmn:flowNodeRef><bpmn:flowNodeRef>c</bpmn:flowNodeRef><bpmn:flowNodeRef>d</bpmn:flowNodeRef><bpmn:flowNodeRef>h</bpmn:flowNodeRef><bpmn:flowNodeRef>g2</bpmn:flowNodeRef><bpmn:flowNodeRef>n</bpmn:flowNodeRef><bpmn:flowNodeRef>i</bpmn:flowNodeRef><bpmn:flowNodeRef>e2</bpmn:flowNodeRef></bpmn:lane>
+</bpmn:laneSet>
+<bpmn:startEvent id="s" name="Buka halaman daftar"><bpmn:outgoing>F1</bpmn:outgoing></bpmn:startEvent>
+<bpmn:userTask id="a" name="Isi form pendaftaran"><bpmn:incoming>F1</bpmn:incoming><bpmn:outgoing>F2</bpmn:outgoing></bpmn:userTask>
+<bpmn:serviceTask id="b" name="Validasi data dan pola email NIM@domain"><bpmn:incoming>F2</bpmn:incoming><bpmn:outgoing>F3</bpmn:outgoing></bpmn:serviceTask>
+<bpmn:exclusiveGateway id="g1" name="Valid dan belum dipakai akun aktif/nonaktif?"><bpmn:incoming>F3</bpmn:incoming><bpmn:outgoing>F4</bpmn:outgoing><bpmn:outgoing>F5</bpmn:outgoing></bpmn:exclusiveGateway>
+<bpmn:endEvent id="e1" name="Pendaftaran ditolak"><bpmn:incoming>F4</bpmn:incoming></bpmn:endEvent>
+<bpmn:serviceTask id="c" name="Buat atau perbarui akun PENDING dan token"><bpmn:incoming>F5</bpmn:incoming><bpmn:outgoing>F6</bpmn:outgoing></bpmn:serviceTask>
+<bpmn:serviceTask id="d" name="Kirim link verifikasi"><bpmn:incoming>F6</bpmn:incoming><bpmn:incoming>F13</bpmn:incoming><bpmn:outgoing>F7</bpmn:outgoing></bpmn:serviceTask>
+<bpmn:userTask id="f" name="Klik link, halaman kirim POST"><bpmn:incoming>F7</bpmn:incoming><bpmn:outgoing>F8</bpmn:outgoing></bpmn:userTask>
+<bpmn:serviceTask id="h" name="Periksa token"><bpmn:incoming>F8</bpmn:incoming><bpmn:outgoing>F9</bpmn:outgoing></bpmn:serviceTask>
+<bpmn:exclusiveGateway id="g2" name="Token valid?"><bpmn:incoming>F9</bpmn:incoming><bpmn:outgoing>F10</bpmn:outgoing><bpmn:outgoing>F11</bpmn:outgoing></bpmn:exclusiveGateway>
+<bpmn:userTask id="r" name="Minta link baru (maks. 3x/jam)"><bpmn:incoming>F11</bpmn:incoming><bpmn:outgoing>F12</bpmn:outgoing></bpmn:userTask>
+<bpmn:serviceTask id="n" name="Buat token baru"><bpmn:incoming>F12</bpmn:incoming><bpmn:outgoing>F13</bpmn:outgoing></bpmn:serviceTask>
+<bpmn:serviceTask id="i" name="Aktifkan akun"><bpmn:incoming>F10</bpmn:incoming><bpmn:outgoing>F14</bpmn:outgoing></bpmn:serviceTask>
+<bpmn:endEvent id="e2" name="Akun aktif"><bpmn:incoming>F14</bpmn:incoming></bpmn:endEvent>
+<bpmn:sequenceFlow id="F1" name="" sourceRef="s" targetRef="a"/>
+<bpmn:sequenceFlow id="F2" name="" sourceRef="a" targetRef="b"/>
+<bpmn:sequenceFlow id="F3" name="" sourceRef="b" targetRef="g1"/>
+<bpmn:sequenceFlow id="F4" name="Tidak" sourceRef="g1" targetRef="e1"/>
+<bpmn:sequenceFlow id="F5" name="Ya" sourceRef="g1" targetRef="c"/>
+<bpmn:sequenceFlow id="F6" name="" sourceRef="c" targetRef="d"/>
+<bpmn:sequenceFlow id="F7" name="" sourceRef="d" targetRef="f"/>
+<bpmn:sequenceFlow id="F8" name="" sourceRef="f" targetRef="h"/>
+<bpmn:sequenceFlow id="F9" name="" sourceRef="h" targetRef="g2"/>
+<bpmn:sequenceFlow id="F10" name="Ya" sourceRef="g2" targetRef="i"/>
+<bpmn:sequenceFlow id="F11" name="Tidak" sourceRef="g2" targetRef="r"/>
+<bpmn:sequenceFlow id="F12" name="Kirim ulang" sourceRef="r" targetRef="n"/>
+<bpmn:sequenceFlow id="F13" name="" sourceRef="n" targetRef="d"/>
+<bpmn:sequenceFlow id="F14" name="" sourceRef="i" targetRef="e2"/>
+</bpmn:process><bpmndi:BPMNDiagram id="Dia_P01"><bpmndi:BPMNPlane id="Plane_P01" bpmnElement="Collab_P01">
+<bpmndi:BPMNShape id="Pool_P01_di" bpmnElement="Pool_P01" isHorizontal="true"><dc:Bounds x="100" y="80" width="1880" height="430"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="Lane0_di" bpmnElement="Lane0" isHorizontal="true"><dc:Bounds x="130" y="80" width="1850" height="150"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="Lane1_di" bpmnElement="Lane1" isHorizontal="true"><dc:Bounds x="130" y="230" width="1850" height="280"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="s_di" bpmnElement="s"><dc:Bounds x="232" y="137" width="36" height="36"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="a_di" bpmnElement="a"><dc:Bounds x="370" y="115" width="120" height="80"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="b_di" bpmnElement="b"><dc:Bounds x="370" y="265" width="120" height="80"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="g1_di" bpmnElement="g1"><dc:Bounds x="585" y="280" width="50" height="50"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="e1_di" bpmnElement="e1"><dc:Bounds x="592" y="417" width="36" height="36"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="c_di" bpmnElement="c"><dc:Bounds x="730" y="265" width="120" height="80"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="d_di" bpmnElement="d"><dc:Bounds x="910" y="265" width="120" height="80"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="f_di" bpmnElement="f"><dc:Bounds x="1090" y="115" width="120" height="80"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="h_di" bpmnElement="h"><dc:Bounds x="1090" y="265" width="120" height="80"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="g2_di" bpmnElement="g2"><dc:Bounds x="1305" y="280" width="50" height="50"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="r_di" bpmnElement="r"><dc:Bounds x="1450" y="115" width="120" height="80"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="n_di" bpmnElement="n"><dc:Bounds x="1450" y="395" width="120" height="80"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="i_di" bpmnElement="i"><dc:Bounds x="1630" y="265" width="120" height="80"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="e2_di" bpmnElement="e2"><dc:Bounds x="1852" y="287" width="36" height="36"/></bpmndi:BPMNShape>
+<bpmndi:BPMNEdge id="F1_di" bpmnElement="F1"><di:waypoint x="268" y="155"/><di:waypoint x="370" y="155"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="F2_di" bpmnElement="F2"><di:waypoint x="430" y="195"/><di:waypoint x="430" y="265"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="F3_di" bpmnElement="F3"><di:waypoint x="490" y="305"/><di:waypoint x="585" y="305"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="F4_di" bpmnElement="F4"><di:waypoint x="610" y="330"/><di:waypoint x="610" y="417"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="F5_di" bpmnElement="F5"><di:waypoint x="635" y="305"/><di:waypoint x="730" y="305"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="F6_di" bpmnElement="F6"><di:waypoint x="850" y="305"/><di:waypoint x="910" y="305"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="F7_di" bpmnElement="F7"><di:waypoint x="1030" y="305"/><di:waypoint x="1060" y="305"/><di:waypoint x="1060" y="155"/><di:waypoint x="1090" y="155"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="F8_di" bpmnElement="F8"><di:waypoint x="1150" y="195"/><di:waypoint x="1150" y="265"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="F9_di" bpmnElement="F9"><di:waypoint x="1210" y="305"/><di:waypoint x="1305" y="305"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="F10_di" bpmnElement="F10"><di:waypoint x="1355" y="305"/><di:waypoint x="1630" y="305"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="F11_di" bpmnElement="F11"><di:waypoint x="1330" y="280"/><di:waypoint x="1330" y="155"/><di:waypoint x="1450" y="155"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="F12_di" bpmnElement="F12"><di:waypoint x="1510" y="195"/><di:waypoint x="1510" y="395"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="F13_di" bpmnElement="F13"><di:waypoint x="1450" y="435"/><di:waypoint x="970" y="435"/><di:waypoint x="970" y="345"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="F14_di" bpmnElement="F14"><di:waypoint x="1750" y="305"/><di:waypoint x="1852" y="305"/></bpmndi:BPMNEdge>
+</bpmndi:BPMNPlane></bpmndi:BPMNDiagram></bpmn:definitions>
