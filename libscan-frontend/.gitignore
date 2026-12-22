@@ -54,3 +54,6 @@ next-env.d.ts
 # keluaran graphify (artefak generate, bisa dibangun ulang)
 /graphify-out
 .graphify_*
+
+# snapshot HTML mandiri
+/ui-snapshots

@@ -12,7 +12,7 @@ import pg from "pg";
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const PORT = 9347;
 const BASE = process.env.BASE_URL ?? "http://localhost:3000";
-const OUT = path.resolve(process.env.OUT_DIR ?? "../documents/ui-snapshots");
+const OUT = path.resolve(process.env.OUT_DIR ?? "./ui-snapshots");
 const TOKENS_FILE = process.env.SNAP_TOKENS ?? "/tmp/libscan-snap-tokens.json";
 
 const env = Object.fromEntries(
