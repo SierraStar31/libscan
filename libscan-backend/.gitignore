@@ -4,3 +4,6 @@ dist
 *.tsbuildinfo
 .env
 .env.local
+
+# Prisma client hasil generate (npm run db:generate)
+/src/generated
