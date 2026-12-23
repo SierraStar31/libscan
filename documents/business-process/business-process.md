@@ -274,8 +274,8 @@ Fitur pemantauan (F-03 katalog, F-07 pinjaman dan denda saya, F-12 pantau pinjam
 
 **Langkah**
 1. **Anggota** menekan Tambah ke Kalender.
-2. **Sistem** membuat file `.ics` (atau tautan Google Kalender) berisi judul buku, acara pukul 09.00 pada tanggal jatuh tempo, dan alarm 1 hari sebelumnya.
-3. **Anggota** membuka file, lalu perangkat menawarkan penyimpanan ke aplikasi kalender.
+2. **Sistem** membuka aplikasi kalender bawaan perangkat (Apple Calendar di iPhone/iPad, Google Calendar di Android) dengan acara berisi judul buku, pukul 09.00 pada tanggal jatuh tempo, dan alarm 1 hari sebelumnya. Tidak ada langkah mengunduh berkas `.ics`.
+3. **Anggota** menyimpan acara di kalender perangkatnya.
 4. **Sistem** menandai pinjaman di aplikasi: kuning bila sisa 0 sampai 2 hari, merah bila sudah lewat jatuh tempo.
 
 **Pengecualian**

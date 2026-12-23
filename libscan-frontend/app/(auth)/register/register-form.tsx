@@ -35,31 +35,42 @@ export function RegisterForm() {
     else if (errors.confirmation) confirmationRef.current?.focus();
   }, [state.fieldErrors]);
 
-  if (state.demoLink) {
+  if (state.pendingEmail && state.notice) {
     return (
       <div className="rounded-card border border-line bg-paper p-6 sm:p-7">
         <h1 className="text-xl font-semibold text-ink">Cek email kampusmu</h1>
         <p className="mt-2 text-sm leading-relaxed text-ink-soft">
           Link verifikasi dikirim ke{" "}
-          <span className="font-medium text-ink">{state.demoEmail}</span>. Buka
+          <span className="font-medium text-ink">{state.pendingEmail}</span>. Buka
           email tersebut untuk mengaktifkan akun.
         </p>
         <p className="mt-2 text-sm text-muted">Cek folder spam jika tidak ada.</p>
 
-        <Alert tone="info" className="mt-5" title="Mode demo">
-          <p>
-            Pengiriman email belum aktif di lingkungan ini, jadi tautan
-            verifikasi ditampilkan langsung.
-          </p>
-          <p className="mt-2">
-            <Link
-              href={state.demoLink}
-              className="font-medium text-brand-700 underline"
-            >
-              Buka halaman verifikasi
-            </Link>
-          </p>
-        </Alert>
+        {state.emailSent === false && !state.demoLink ? (
+          <Alert tone="warning" className="mt-5" title="Email belum terkirim">
+            <p>
+              Kami gagal mengirim email verifikasi. Coba tautan di bawah ini atau
+              kirim ulang dari halaman verifikasi.
+            </p>
+          </Alert>
+        ) : null}
+
+        {state.demoLink ? (
+          <Alert tone="info" className="mt-5" title="Mode demo">
+            <p>
+              Pengiriman email belum aktif di lingkungan ini, jadi tautan
+              verifikasi ditampilkan langsung.
+            </p>
+            <p className="mt-2">
+              <Link
+                href={state.demoLink}
+                className="font-medium text-brand-700 underline"
+              >
+                Buka halaman verifikasi
+              </Link>
+            </p>
+          </Alert>
+        ) : null}
 
         <p className="mt-6 text-sm text-muted">
           Sudah verifikasi?{" "}

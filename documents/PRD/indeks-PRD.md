@@ -17,7 +17,7 @@ Dokumen ini adalah pengantar untuk 17 PRD. Isinya: daftar PRD dan pemetaannya ke
 | PRD-006 | F-06 Perpanjangan | P-06 | `/my-loans` | `POST /loans/:id/renew` |
 | PRD-007 | F-07 Pinjaman dan denda saya | pendukung | `/my-loans` | `GET /loans/me`, `/loans/me/summary`, `/fines/me` |
 | PRD-008 | F-08 Reservasi buku | P-07, P-10 | `/my-reservations` | `POST /reservations`, `GET /reservations/me`, `POST /reservations/:id/cancel` |
-| PRD-009 | F-09 Pengingat ke kalender | P-09 | `/my-loans` | `GET /loans/:id/calendar` |
+| PRD-009 | F-09 Pengingat ke kalender | P-09 | `/my-loans` | (tanpa endpoint; tombol membuka aplikasi kalender bawaan perangkat) |
 | PRD-010 | F-10 Manajemen koleksi | P-03 | `/admin/books`, `/admin/books/[id]` | `/admin/books*`, `/admin/copies/:id` |
 | PRD-011 | F-11 QR eksemplar | P-03 | `/admin/qr-print` | `/admin/copies/:code/qr`, `/admin/copies/qr-batch`, `/admin/copies/mark-printed` |
 | PRD-012 | F-12 Pantau pinjaman | pendukung | `/admin/loans` | `GET /loans`, `/loans/summary`, `/loans/:id` |
@@ -148,6 +148,10 @@ Tahap 1 sampai 3 menghasilkan aplikasi yang sudah dapat dipakai meminjam dan men
 ### 6.3 UI Design
 
 Daftar halaman terkini: `/login`, `/register`, `/verify`, `/forgot-password`, `/reset-password`, `/books`, `/books/[id]`, `/scan`, `/my-loans`, `/my-reservations`, `/admin/dashboard`, `/admin/books`, `/admin/books/[id]`, `/admin/qr-print`, `/admin/return`, `/admin/loans`, `/admin/fines`, `/admin/users`. Halaman `/my-card` (kartu anggota digital) sudah dihapus dari scope. Komponen yang dipakai bersama: pemindai QR (`/scan` dan `/admin/return`), dialog konfirmasi, lencana status, spanduk peringatan, tabel dengan filter dan paginasi.
+
+### 6.4 Design System
+
+Aturan visual dan komponen (token warna, tipografi, radius, komponen UI & domain, status, aksesibilitas, aturan cetak) ada di `../design-system/design-system.md`. UI Design/Figma menampilkan wireframe per halaman; Design System mengatur cara tampilan dibangun. Bila token atau komponen berubah di kode, perbarui dokumen tersebut.
 
 ## 7. Pertanyaan Terbuka Gabungan
 

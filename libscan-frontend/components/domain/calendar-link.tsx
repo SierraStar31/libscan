@@ -3,11 +3,14 @@
 import type { MouseEvent } from "react";
 import { buttonStyles } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icons";
-import { backendPath } from "@/lib/api";
-import { googleCalendarUrl } from "@/lib/calendar";
+import { deviceCalendarUrl } from "@/lib/calendar";
 
+/**
+ * PRD-009: tombol membuka langsung aplikasi kalender bawaan perangkat dengan
+ * acara yang sudah terisi (Apple Calendar di iPhone/iPad, Google Calendar di
+ * Android). Tidak ada unduhan berkas `.ics` lebih dahulu.
+ */
 export function CalendarLink({
-  loanId,
   title,
   code,
   dueDate,
@@ -20,14 +23,21 @@ export function CalendarLink({
   size?: "sm" | "md";
 }) {
   function handleClick(event: MouseEvent<HTMLAnchorElement>) {
-    if (!/Android/i.test(navigator.userAgent)) return;
     event.preventDefault();
-    window.location.href = googleCalendarUrl({ title, code, dueDate });
+    const url = deviceCalendarUrl({
+      title,
+      code,
+      dueDate,
+      userAgent: navigator.userAgent,
+    });
+    window.location.href = url;
   }
+
+  const href = deviceCalendarUrl({ title, code, dueDate });
 
   return (
     <a
-      href={backendPath(`/api/loans/${loanId}/calendar.ics`)}
+      href={href}
       onClick={handleClick}
       className={buttonStyles("secondary", size)}
     >

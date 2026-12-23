@@ -7,8 +7,8 @@
 </bpmn:laneSet>
 <bpmn:startEvent id="s" name="Punya pinjaman aktif"><bpmn:outgoing>F1</bpmn:outgoing></bpmn:startEvent>
 <bpmn:userTask id="a" name="Tekan Tambah ke Kalender"><bpmn:incoming>F1</bpmn:incoming><bpmn:outgoing>F2</bpmn:outgoing></bpmn:userTask>
-<bpmn:serviceTask id="b" name="Buat file .ics atau tautan Google Kalender"><bpmn:incoming>F2</bpmn:incoming><bpmn:outgoing>F3</bpmn:outgoing></bpmn:serviceTask>
-<bpmn:userTask id="c" name="Simpan ke aplikasi kalender"><bpmn:incoming>F3</bpmn:incoming><bpmn:outgoing>F4</bpmn:outgoing></bpmn:userTask>
+<bpmn:serviceTask id="b" name="Buka aplikasi kalender bawaan perangkat dengan acara terisi (Apple Calendar / Google Calendar)"><bpmn:incoming>F2</bpmn:incoming><bpmn:outgoing>F3</bpmn:outgoing></bpmn:serviceTask>
+<bpmn:userTask id="c" name="Simpan acara di aplikasi kalender"><bpmn:incoming>F3</bpmn:incoming><bpmn:outgoing>F4</bpmn:outgoing></bpmn:userTask>
 <bpmn:endEvent id="e" name="Pengingat tersimpan"><bpmn:incoming>F4</bpmn:incoming></bpmn:endEvent>
 <bpmn:sequenceFlow id="F1" name="" sourceRef="s" targetRef="a"/>
 <bpmn:sequenceFlow id="F2" name="" sourceRef="a" targetRef="b"/>

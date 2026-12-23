@@ -1,6 +1,6 @@
 import { createParamDecorator, ExecutionContext } from "@nestjs/common";
 import type { Request } from "express";
-import { SESSION_COOKIE, readSessionUserId } from "../session";
+import { SESSION_COOKIE, isSessionStale, readSession } from "../session";
 import { PrismaService } from "../prisma/prisma.service";
 
 export type SessionUser = {
@@ -17,15 +17,23 @@ export async function getSessionUser(
   const token = request.cookies?.[SESSION_COOKIE];
   if (!token) return null;
 
-  const userId = await readSessionUserId(token);
-  if (!userId) return null;
+  const session = await readSession(token);
+  if (!session) return null;
 
   const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { id: true, name: true, email: true, role: true, status: true },
+    where: { id: session.sub },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      status: true,
+      passwordChangedAt: true,
+    },
   });
 
   if (!user || user.status !== "ACTIVE") return null;
+  if (isSessionStale(session.iat, user.passwordChangedAt)) return null;
 
   return {
     id: user.id,

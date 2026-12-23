@@ -1,5 +1,5 @@
 {
-  "name": "my-app",
+  "name": "libscan-frontend",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -16,6 +16,7 @@
     "db:reset": "prisma migrate reset --force && prisma db seed",
     "audit:360": "node scripts/audit-360.mjs",
     "audit:keyboard": "node scripts/audit-keyboard.mjs",
+    "test": "tsx --test \"lib/__tests__/*.test.ts\"",
     "snapshots": "node scripts/snapshot-html.mjs",
     "snapshots:serve": "python3 -m http.server 4173 -d ./ui-snapshots"
   },
@@ -26,6 +27,7 @@
     "jose": "^6.3.1",
     "jsqr": "^1.4.0",
     "next": "16.5.1",
+    "nodemailer": "^11.1.0",
     "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "react": "19.3.1",
@@ -34,6 +36,7 @@
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
+    "@types/nodemailer": "^8.0.2",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",

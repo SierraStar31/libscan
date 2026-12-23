@@ -281,7 +281,7 @@ Diperhatikan: proporsi penolakan `BOOK_HAS_WAITING_RESERVATIONS` (menunjukkan bu
 |---|---|
 | Anggota mengira bisa memperpanjang saat sudah lewat jatuh tempo | Teks alasan yang jelas dan arahan kembalikan ke petugas |
 | Reservasi dibuat sesaat setelah perpanjangan berhasil | Diterima; aturan hanya berlaku pada saat perpanjangan diproses |
-| Pengingat kalender lama menyesatkan | Ajakan memperbarui setelah perpanjangan; batasan file `.ics` statis |
+| Pengingat kalender lama menyesatkan | Ajakan memperbarui setelah perpanjangan; batasan acara kalender statis |
 
 **Rilis:** satu tahap bersama F-07 dan F-08.
 

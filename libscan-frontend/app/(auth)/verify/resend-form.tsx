@@ -34,6 +34,11 @@ export function ResendVerificationForm() {
       {state.error ? (
         <p className="text-sm font-medium text-danger">{state.error}</p>
       ) : null}
+      {state.emailSent === false && !state.demoLink ? (
+        <p className="text-sm font-medium text-warning">
+          Email belum terkirim. Coba lagi beberapa saat lagi.
+        </p>
+      ) : null}
       {state.demoLink ? (
         <p className="text-sm text-ink-soft">
           Mode demo,{" "}

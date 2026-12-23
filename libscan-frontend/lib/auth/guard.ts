@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { getSessionCookie, readSessionUserId } from "./session";
+import { getSessionCookie, isSessionStale, readSession } from "./session";
 
 export type SessionRole = "MEMBER" | "STAFF" | "ADMIN";
 
@@ -15,15 +15,23 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   const token = await getSessionCookie();
   if (!token) return null;
 
-  const userId = await readSessionUserId(token);
-  if (!userId) return null;
+  const session = await readSession(token);
+  if (!session) return null;
 
   const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { id: true, name: true, email: true, role: true, status: true },
+    where: { id: session.sub },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      status: true,
+      passwordChangedAt: true,
+    },
   });
 
   if (!user || user.status !== "ACTIVE") return null;
+  if (isSessionStale(session.iat, user.passwordChangedAt)) return null;
 
   return {
     id: user.id,

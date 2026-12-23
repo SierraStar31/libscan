@@ -20,6 +20,12 @@ import {
 } from "@/lib/auth/tokens";
 import { homeForRole, type SessionRole } from "@/lib/auth/guard";
 import {
+  passwordChangedMessage,
+  resetPasswordMessage,
+  sendMail,
+  verifyEmailMessage,
+} from "@/lib/mailer";
+import {
   isNim,
   looksLikeEmail,
   normalizeEmail,
@@ -39,6 +45,8 @@ export type AuthState = {
   demoLink?: string;
   demoEmail?: string;
   sentAt?: string;
+  /** false bila email gagal terkirim (PRD-001 FR-20); halaman menampilkan tombol kirim ulang. */
+  emailSent?: boolean;
 };
 
 function safeNext(value: FormDataEntryValue | null) {
@@ -182,12 +190,25 @@ export async function registerAction(
     expiresInHours(VERIFY_TOKEN_TTL_HOURS),
   );
 
+  const mail = await sendMail(
+    verifyEmailMessage({
+      to: email,
+      name,
+      token: raw,
+      ttlHours: VERIFY_TOKEN_TTL_HOURS,
+    }),
+  );
+
+  const demoMode = process.env.DEMO_MODE === "true";
+
   return {
     notice:
       "Pendaftaran berhasil. Cek email kampusmu untuk verifikasi.",
     pendingEmail: email,
-    demoEmail: email,
-    demoLink: `/verify?token=${raw}`,
+    emailSent: mail.sent,
+    ...(demoMode
+      ? { demoEmail: email, demoLink: `/verify?token=${raw}` }
+      : {}),
   };
 }
 
@@ -202,7 +223,7 @@ export async function resendVerificationAction(
 
   const user = await prisma.user.findFirst({
     where: isNim(identifier) ? { nim: identifier } : { email: identifier },
-    select: { id: true, email: true, status: true },
+    select: { id: true, email: true, name: true, status: true },
   });
 
   const neutral: AuthState = {
@@ -243,10 +264,23 @@ export async function resendVerificationAction(
     expiresInHours(VERIFY_TOKEN_TTL_HOURS),
   );
 
+  const mail = await sendMail(
+    verifyEmailMessage({
+      to: user.email,
+      name: user.name,
+      token: raw,
+      ttlHours: VERIFY_TOKEN_TTL_HOURS,
+    }),
+  );
+
+  const demoMode = process.env.DEMO_MODE === "true";
+
   return {
     ...neutral,
-    demoEmail: user.email,
-    demoLink: `/verify?token=${raw}`,
+    emailSent: mail.sent,
+    ...(demoMode
+      ? { demoEmail: user.email, demoLink: `/verify?token=${raw}` }
+      : {}),
   };
 }
 
@@ -315,7 +349,7 @@ export async function requestPasswordResetAction(
 
   const user = await prisma.user.findFirst({
     where: isNim(identifier) ? { nim: identifier } : { email: identifier },
-    select: { id: true, email: true, status: true },
+    select: { id: true, email: true, name: true, status: true },
   });
 
   if (!user || user.status === "INACTIVE") return neutral;
@@ -349,13 +383,36 @@ export async function requestPasswordResetAction(
     expiresInMinutes(type === "RESET_PASSWORD" ? RESET_TOKEN_TTL_MINUTES : 60 * 24),
   );
 
+  const mail = await sendMail(
+    type === "RESET_PASSWORD"
+      ? resetPasswordMessage({
+          to: user.email,
+          name: user.name,
+          token: raw,
+          ttlMinutes: RESET_TOKEN_TTL_MINUTES,
+        })
+      : verifyEmailMessage({
+          to: user.email,
+          name: user.name,
+          token: raw,
+          ttlHours: VERIFY_TOKEN_TTL_HOURS,
+        }),
+  );
+
+  const demoMode = process.env.DEMO_MODE === "true";
+
   return {
     ...neutral,
-    demoEmail: user.email,
-    demoLink:
-      type === "RESET_PASSWORD"
-        ? `/reset-password?token=${raw}`
-        : `/verify?token=${raw}`,
+    emailSent: mail.sent,
+    ...(demoMode
+      ? {
+          demoEmail: user.email,
+          demoLink:
+            type === "RESET_PASSWORD"
+              ? `/reset-password?token=${raw}`
+              : `/verify?token=${raw}`,
+        }
+      : {}),
   };
 }
 
@@ -382,7 +439,7 @@ export async function resetPasswordAction(
       expiresAt: true,
       userId: true,
       type: true,
-      user: { select: { id: true, password: true, status: true } },
+      user: { select: { id: true, email: true, name: true, password: true, status: true } },
     },
   });
 
@@ -400,17 +457,33 @@ export async function resetPasswordAction(
   }
 
   const passwordHash = await hashPassword(password);
+  const changedAt = new Date();
 
   await prisma.$transaction([
     prisma.user.update({
       where: { id: token.user.id },
-      data: { password: passwordHash, passwordChangedAt: new Date() },
+      data: { password: passwordHash, passwordChangedAt: changedAt },
     }),
     prisma.verificationToken.update({
       where: { id: token.id },
-      data: { usedAt: new Date() },
+      data: { usedAt: changedAt },
+    }),
+    // PRD-017: cabut semua token reset lain milik akun ini.
+    prisma.verificationToken.updateMany({
+      where: {
+        userId: token.user.id,
+        type: "RESET_PASSWORD",
+        usedAt: null,
+        id: { not: token.id },
+      },
+      data: { usedAt: changedAt },
     }),
   ]);
+
+  // Pemberitahuan perubahan password (PRD-017). Kegagalan kirim diabaikan.
+  await sendMail(
+    passwordChangedMessage({ to: token.user.email, name: token.user.name }),
+  );
 
   redirect("/login?reset=1");
 }

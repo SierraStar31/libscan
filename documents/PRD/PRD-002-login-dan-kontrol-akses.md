@@ -67,7 +67,7 @@ Pengguna: semua pengguna sistem (anggota, petugas, admin) dan calon pengguna yan
 |---|---|---|---|---|
 | `/auth/register`, `/auth/verify-email`, `/auth/resend-verification`, `/auth/login`, `/auth/forgot-password`, `/auth/reset-password` | Ya | - | - | - |
 | `GET /books`, `GET /books/:id`, `GET /books/categories` | Ya | Ya | Ya | Ya |
-| `/auth/me`, `GET /copies/:code`, `/loans/borrow`, `/loans/me*`, `/loans/:id/renew`, `/loans/:id/calendar`, `/fines/me`, `/reservations*` | Tidak | Ya | Ya | Ya |
+| `/auth/me`, `GET /copies/:code`, `/loans/borrow`, `/loans/me*`, `/loans/:id/renew`, `/fines/me`, `/reservations*` | Tidak | Ya | Ya | Ya |
 | `GET /loans`, `POST /loans/return`, `POST /loans/:id/mark-lost`, `GET /fines`, `POST /fines/:id/pay`, `/admin/books*` (kecuali hapus), `/admin/copies*`, `/admin/dashboard*` | Tidak | Tidak | Ya | Ya |
 | `DELETE /admin/books/:id`, `POST /admin/books/:id/restore`, `/admin/users*` | Tidak | Tidak | Tidak | Ya |
 

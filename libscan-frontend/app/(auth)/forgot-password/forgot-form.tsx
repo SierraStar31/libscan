@@ -43,6 +43,15 @@ export function ForgotPasswordForm() {
         </Alert>
       ) : null}
 
+      {state.emailSent === false && !state.demoLink ? (
+        <Alert tone="warning" className="mt-3" title="Email belum terkirim">
+          <p>
+            Kami gagal mengirim email. Coba kirim ulang beberapa saat lagi, atau
+            hubungi petugas perpustakaan.
+          </p>
+        </Alert>
+      ) : null}
+
       {state.demoLink ? (
         <Alert tone="info" className="mt-3" title="Mode demo">
           <Link href={state.demoLink} className="font-medium text-brand-700 underline">

@@ -132,6 +132,11 @@ export function LoginForm({
           {resendState.error ? (
             <p className="mt-2 text-xs font-medium text-danger">{resendState.error}</p>
           ) : null}
+          {resendState.emailSent === false && !resendState.demoLink ? (
+            <p className="mt-2 text-xs font-medium text-warning">
+              Email belum terkirim. Coba lagi beberapa saat lagi.
+            </p>
+          ) : null}
           {resendState.demoLink ? (
             <p className="mt-2 text-xs text-ink-soft">
               Mode demo,{" "}

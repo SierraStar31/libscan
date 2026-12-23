@@ -1,12 +1,25 @@
 # LibScan
 
 Sistem peminjaman mandiri buku perpustakaan kampus dengan QR Code.
-Next.js (UI) + Prisma ORM v7 + PostgreSQL (Docker).
+
+## Arsitektur
+
+| Aplikasi | Port | Peran |
+|---|---|---|
+| `libscan-frontend` (Next.js) | 3000 | UI, halaman, server actions, **proxy tipis** ke API backend, cookie sesi httpOnly. Tidak memegang database. |
+| `libscan-backend` (NestJS) | 4000 | **Satu-satunya** pemilik basis data (Prisma + PostgreSQL). Seluruh logika bisnis dan endpoint API. |
+
+Alur: browser -> Next.js (cookie `libscan_session`) -> proxy `/api/proxy/[...path]` -> NestJS (`Authorization: Bearer`) -> PostgreSQL.
+
+- Frontend tidak punya Prisma/DB lagi. Skema & migrasi hanya ada di `libscan-backend/prisma`.
+- Dua `.env` (frontend dan backend) harus memakai **`JWT_SECRET` yang sama** agar cookie sesi bisa diteruskan sebagai Bearer.
+- Endpoint API lengkap ada di backend, mengikuti `../documents/PRD/PRD-001..017`.
 
 ## Prasyarat
 
 - Node.js 26+
 - Docker Desktop
+- Kedua aplikasi (`libscan-backend` dan `libscan-frontend`) — jalankan backend lebih dulu
 
 ## Database
 
@@ -44,25 +57,33 @@ docker exec postgres psql -U postgres -c "CREATE DATABASE libscan OWNER libscan;
 
 `CREATEDB` diperlukan karena `prisma migrate dev` membuat shadow database.
 
-### Menyiapkan proyek
-
-Buat file `.env` di akar proyek berisi dua variabel wajib:
-
-```
-DATABASE_URL="postgresql://libscan:libscan@localhost:5432/libscan?schema=public"
-JWT_SECRET="ganti-dengan-rahasia-panjang-minimal-32-karakter"
-```
-
-Sisanya opsional: aturan bisnis seperti `LOAN_DAYS`, `MAX_ACTIVE_LOANS`, `FINE_PER_DAY`, dan `APP_TIMEZONE` sudah punya nilai bawaan di `lib/constants.ts`. Tambahkan `DEMO_MODE=true` bila ingin tautan verifikasi tampil di layar, dan `SEED_ADMIN_*` bila ingin mengubah akun admin hasil seed.
+### Menyiapkan backend (database dimiliki backend)
 
 ```bash
+cd libscan-backend
 npm install
-npm run db:up             # nyalakan container postgres + pgadmin
-npm run db:migrate        # terapkan migrasi
-npm run db:seed           # isi data contoh
+cp .env.example .env          # isi DATABASE_URL + JWT_SECRET
+npm run db:up                 # nyalakan container postgres + pgadmin
+npm run db:migrate            # terapkan migrasi
+npm run db:generate
+npm run db:seed               # isi data contoh
+npm run start:dev             # :4000
 ```
 
-Perintah lain:
+### Menyiapkan frontend
+
+```bash
+cd libscan-frontend
+npm install
+cp .env.example .env          # isi JWT_SECRET (sama dengan backend) + API_BASE_URL=http://localhost:4000
+npm run dev                   # :3000
+```
+
+Buka [http://localhost:3000](http://localhost:3000).
+
+### Perintah lain (database)
+
+Perintah `db:*` ada di `libscan-backend` (pemilik database):
 
 ```bash
 npm run db:studio   # Prisma Studio
@@ -94,14 +115,6 @@ Daftarkan server baru sekali di [http://localhost:5050](http://localhost:5050):
 Anggota lain memakai NIM 2412001 sampai 2412004 dengan password yang sama.
 Akun 2412006 sengaja berstatus `PENDING` untuk menguji alur verifikasi email.
 
-## Menjalankan aplikasi
-
-```bash
-npm run dev
-```
-
-Buka [http://localhost:3000](http://localhost:3000).
-
 ## Fitur yang sudah jalan
 
 **Publik**
@@ -113,7 +126,7 @@ Buka [http://localhost:3000](http://localhost:3000).
 **Anggota**
 
 - `/scan` memindai QR lewat kamera atau input kode manual, menampilkan pratinjau, lalu mencatat pinjaman setelah tombol Pinjam ditekan.
-- `/my-loans` menampilkan ringkasan, tab Aktif/Riwayat/Denda, perpanjangan sekali, dan tombol "Tambahkan pengingat ke kalender" yang membuka Calendar di iPhone, membuka Google Kalender dengan acara terisi di Android, atau mengunduh berkas `.ics` di desktop.
+- `/my-loans` menampilkan ringkasan, tab Aktif/Riwayat/Denda, perpanjangan sekali, dan tombol "Tambahkan pengingat ke kalender" yang langsung membuka aplikasi kalender bawaan perangkat: Apple Calendar di iPhone/iPad dan Google Calendar di Android (tanpa mengunduh berkas).
 - `/my-reservations` menampilkan posisi antrean, batas ambil, dan pembatalan reservasi.
 
 **Petugas dan admin**
@@ -138,7 +151,7 @@ Buka [http://localhost:3000](http://localhost:3000).
 
 - `DEMO_MODE=true` menampilkan tautan verifikasi dan reset password langsung di layar, karena SMTP belum dipasang.
 - Halaman `/login` menyediakan tombol masuk cepat untuk tiga akun seed.
-- Penghangusan reservasi yang lewat batas ambil dijalankan sebagai sapuan saat halaman reservasi dibuka, bukan cron.
+- Penghangusan reservasi yang lewat batas ambil berjalan sebagai cron 15 menit di backend.
 - Kamera browser hanya aktif di HTTPS atau localhost. Input kode manual selalu tersedia.
 
 ## Alur demo 6 menit
@@ -153,8 +166,9 @@ Buka [http://localhost:3000](http://localhost:3000).
 
 ## Struktur data
 
-Skema mengikuti `../documents/ERD.mmd`: `User`, `VerificationToken`, `Book`, `BookCopy`,
-`Loan`, `Fine`, `Reservation`.
+Skema dan migrasi dimiliki `libscan-backend` (`libscan-backend/prisma`). Skema mengikuti
+`../documents/ERD.mmd`: `User`, `VerificationToken`, `Book`, `BookCopy`, `Loan`, `Fine`,
+`Reservation`.
 
 Objek database yang tidak bisa dideklarasikan di Prisma dibuat lewat migrasi SQL
 (`prisma/migrations/20261214112500_partial_indexes_and_code_sequence`):
@@ -163,5 +177,4 @@ Objek database yang tidak bisa dideklarasikan di Prisma dibuat lewat migrasi SQL
 - indeks unik parsial `loan_one_active_per_copy`
 - indeks unik parsial `reservation_one_active_per_user_book`
 
-Client Prisma digenerate ke `lib/generated/prisma` (tidak di-commit) dan dipakai
-lewat singleton `lib/db.ts`.
+Frontend tidak memakai Prisma sama sekali; data diambil lewat proxy ke API backend.
