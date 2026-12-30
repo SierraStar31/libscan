@@ -29,7 +29,7 @@ export function BrandMark({
       {/* Logo berlatar putih pekat, jadi di atas maroon diberi kotak putih. */}
       <span
         className={cn(
-          "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[6px]",
+          "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-field",
           onDark && "bg-white p-1",
         )}
       >
@@ -55,7 +55,7 @@ export function BrandMark({
         {subtitle ? (
           <span
             className={cn(
-              "text-[11px] leading-tight",
+              "text-xs leading-tight",
               onDark ? "text-brand-200" : "text-muted",
             )}
           >

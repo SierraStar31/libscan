@@ -74,13 +74,13 @@ Pengguna: semua orang, termasuk yang belum login. `GET /books*` bersifat publik.
 | FR-2 | Pencarian tidak peka huruf besar-kecil pada judul, penulis, dan ISBN (ISBN dicocokkan tanpa tanda hubung) | US-1 |
 | FR-3 | Filter kategori (satu pilihan) dan filter "Hanya yang tersedia" | US-2 |
 | FR-4 | Pengurutan: judul A-Z (awal), judul Z-A, terbaru ditambahkan | US-1 |
-| FR-5 | Paginasi: 12 judul per halaman (maksimal 48); jumlah total hasil ditampilkan | US-1 |
+| FR-5 | Paginasi: 12 judul per halaman (maksimal 100); jumlah total hasil ditampilkan | US-1 |
 | FR-6 | Label ketersediaan per judul: "Tersedia" (minimal satu eksemplar tersedia), "Sedang dipinjam" (tidak ada yang tersedia tetapi ada yang dipinjam atau ditahan), "Tidak tersedia" (tidak ada eksemplar yang beredar) | US-3 |
 | FR-7 | Halaman `/books/[id]` menampilkan judul, penulis, kategori, ISBN, jumlah total eksemplar yang beredar, jumlah tersedia, dipinjam, dan ditahan, serta jumlah antrean reservasi | US-3 |
 | FR-8 | Bagian tindakan pada detail: bila ada yang tersedia, petunjuk "Ambil bukunya di rak lalu pindai QR di tab Pindai"; bila tidak ada yang tersedia, tombol Reservasi; bila tidak ada eksemplar beredar, tidak ada tombol | US-4 |
 | FR-9 | Tombol Reservasi dinonaktifkan dengan alasan yang jelas jika pengguna sudah mereservasi judul itu, sedang meminjam judul itu, sudah mencapai batas reservasi, atau punya denda atau pinjaman terlambat. Status tombol dihitung server saat login | US-4 |
 | FR-10 | Judul yang sudah dihapus (`deletedAt` terisi) tidak muncul di daftar dan detailnya membalas 404 | US-6 |
-| FR-11 | `GET /books/categories` mengembalikan daftar kategori unik beserta jumlah judul untuk dipakai sebagai filter | US-2 |
+| FR-11 | `GET /books/categories` mengembalikan daftar kategori unik (`category`, `count`) untuk dipakai sebagai filter | US-2 |
 | FR-12 | Keadaan kosong: "Tidak ada buku yang cocok" dengan tombol Hapus filter; keadaan memuat memakai kerangka (skeleton); keadaan gagal punya tombol Coba lagi | US-1 |
 | FR-13 | Pencarian dan filter tercermin pada URL (`?q=&category=&available=&page=`) agar bisa dibagikan dan tombol Kembali berfungsi | US-1 |
 
@@ -147,35 +147,35 @@ model Book {
 | GET | `/books/:id` | Detail dan ketersediaan | Publik (informasi tindakan tambahan bila login) |
 | GET | `/books/categories` | Daftar kategori dan jumlahnya | Publik |
 
-**`GET /books`** — parameter: `q`, `category`, `available` (`true`), `sort` (`title_asc` | `title_desc` | `newest`), `page` (mulai 1), `limit` (1 sampai 48, awal 12).
+**`GET /books`** — parameter: `q`, `category`, `availableOnly` (`true`), `sort` (`title_asc` | `title_desc` | `newest`), `page` (mulai 1), `limit` (1 sampai 100, awal 12).
 
 Respons `200`:
 ```json
 {
   "data": [
     { "id": "7a1f...", "title": "Basis Data Lanjut", "author": "A. Pratama",
-      "category": "Teknologi Informasi", "availableCount": 2, "totalCount": 3,
-      "availability": "AVAILABLE" }
+      "category": "Teknologi Informasi", "isbn": "9786020000000",
+      "total": 3, "available": 2, "borrowed": 1, "reserved": 0, "lost": 0,
+      "waiting": 0 }
   ],
   "meta": { "page": 1, "limit": 12, "total": 87, "totalPages": 8 }
 }
 ```
-`availability`: `AVAILABLE`, `ON_LOAN`, `UNAVAILABLE`.
 
 **`GET /books/:id`**
 ```json
 {
   "id": "7a1f...", "title": "Basis Data Lanjut", "author": "A. Pratama",
   "category": "Teknologi Informasi", "isbn": "9786020000000",
-  "counts": { "total": 3, "available": 2, "borrowed": 1, "reserved": 0 },
-  "waitingCount": 0,
-  "availability": "AVAILABLE",
-  "action": { "type": "BORROW_AT_SHELF" }
+  "price": 85000,
+  "copies": [ { "id": "c1a2...", "code": "BK-000123", "status": "AVAILABLE" } ],
+  "total": 3, "available": 2, "borrowed": 1, "reserved": 0, "lost": 0,
+  "waiting": 0
 }
 ```
-Bidang `action.type` bernilai `BORROW_AT_SHELF`, `RESERVE`, `RESERVE_DISABLED` (dengan `reason`: `ALREADY_RESERVED`, `ALREADY_BORROWING`, `RESERVATION_LIMIT`, `HAS_UNPAID_FINE`, `HAS_OVERDUE_LOAN`, `ACCOUNT_NOT_ACTIVE`), `LOGIN_REQUIRED`, atau `NONE`. Galat: `404 BOOK_NOT_FOUND`, `400` untuk parameter tidak valid.
+Halaman detail menyusun sendiri tombol tindakannya dari angka `available`/`waiting` dan dari hasil `GET /reservations/eligibility/:bookId`; tidak ada bidang `action` di respons. Tidak ada tombol "Pinjam" di halaman detail: peminjaman selalu lewat pemindai QR di `/scan`, jadi tombolnya berbunyi "Buka halaman Pindai". Galat: `404 NOT_FOUND`, `400` untuk parameter tidak valid.
 
-**`GET /books/categories`** → `[{ "name": "Teknologi Informasi", "count": 24 }, ...]`
+**`GET /books/categories`** → `[{ "category": "Teknologi Informasi", "count": 24 }, ...]`
 
 Pencarian memakai `ILIKE` PostgreSQL pada tiga kolom dengan parameter yang di-binding (bukan penyambungan string). Perhitungan jumlah eksemplar dilakukan dalam satu kueri teragregasi untuk satu halaman, bukan satu kueri per judul.
 
@@ -183,13 +183,13 @@ Pencarian memakai `ILIKE` PostgreSQL pada tiga kolom dengan parameter yang di-bi
 
 **`/books`**
 - Kolom pencarian di atas, filter Kategori dan toggle "Hanya yang tersedia", pilihan urutan.
-- Kartu buku: judul, penulis, kategori, label ketersediaan berwarna (hijau tersedia, kuning sedang dipinjam, abu-abu tidak tersedia).
+- Kartu buku: judul, penulis, kategori, label ketersediaan berwarna (hijau "Tersedia (2 dari 5)", kuning "Sedang dipinjam (antre: 3)", abu-abu "Tidak tersedia"). Angka eksemplar dan panjang antrean ditampilkan langsung di label.
 - Paginasi di bawah; jumlah hasil di atas daftar.
 - Keadaan memuat (kerangka), kosong, dan gagal.
 
 **`/books/[id]`**
-- Informasi buku, rincian ketersediaan (tersedia, dipinjam, ditahan), jumlah antrean.
-- Kotak tindakan sesuai `action.type`, dengan teks alasan bila tombol dinonaktifkan.
+- Informasi buku, rincian ketersediaan (tersedia, dipinjam, ditahan, hilang), jumlah antrean.
+- Kotak tindakan (Buka halaman Pindai / Reservasi) yang aktif-nonaktif sesuai `available` dan hasil `GET /reservations/eligibility/:bookId`.
 - Tautan kembali ke hasil pencarian sebelumnya.
 
 Tampilan responsif dari 360 px; kartu satu kolom di HP, tiga kolom di layar lebar.
@@ -229,11 +229,11 @@ Tampilan responsif dari 360 px; kartu satu kolom di HP, tiga kolom di layar leba
 | Ancaman | Penanganan |
 |---|---|
 | Injeksi SQL lewat kolom pencarian | Prisma dengan parameter ter-bind; untuk `ILIKE` mentah memakai `Prisma.sql` dengan pembatas karakter khusus (NFR-4) |
-| Pengambilan data massal oleh bot | Pembatasan 60 permintaan per menit per IP (NFR-9) dan batas `limit` maksimal 48 |
+| Pengambilan data massal oleh bot | Pembatasan 120 permintaan per menit per IP (pembatas global) dan batas `limit` maksimal 100 |
 | Kebocoran data anggota | Katalog hanya menampilkan jumlah, bukan identitas peminjam atau pengantre (BR-6) |
 | Menampilkan buku terhapus | Filter `deletedAt` pada semua kueri dan 404 pada detail (FR-10) |
 
-**Privasi:** tidak ada data pribadi yang dikumpulkan atau ditampilkan. Informasi `action` pada detail hanya dihitung untuk pengguna yang login dan hanya untuk dirinya sendiri.
+**Privasi:** tidak ada data pribadi yang dikumpulkan atau ditampilkan.
 
 ## 16. Pemantauan dan Logging
 
@@ -243,7 +243,7 @@ Log permintaan biasa (method, path, status, durasi). Diperhatikan: waktu respons
 
 | Tingkat | Cakupan |
 |---|---|
-| Unit backend | Perhitungan label ketersediaan, perhitungan `action`, penyusun kueri pencarian |
+| Unit backend | Penyusun kueri pencarian dan hitungan eksemplar per judul |
 | Integrasi API | Pencarian, filter, urutan, paginasi, buku terhapus, judul tanpa eksemplar |
 | Unit frontend | Sinkronisasi URL dan filter, keadaan kosong/memuat/gagal |
 | Manual | Tampilan di HP, navigasi keyboard, tombol reservasi untuk berbagai keadaan pengguna |
@@ -332,6 +332,6 @@ Log permintaan biasa (method, path, status, durasi). Diperhatikan: waktu respons
 | K-2 | Pencarian | `ILIKE` pada judul, penulis, ISBN; tanpa fuzzy |
 | K-3 | Antrean ditampilkan | Hanya jumlah, tanpa identitas |
 | K-4 | Sampul dan sinopsis | Ditunda |
-| K-5 | Ukuran halaman | 12 per halaman, maksimal 48 |
+| K-5 | Ukuran halaman | 12 per halaman, maksimal 100 |
 
 Tidak ada pertanyaan terbuka.

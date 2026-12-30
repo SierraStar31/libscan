@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
-import { renewLoanAction, type RenewState } from "@/lib/actions/loans";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { http, toApiError } from "@/lib/http";
 import { CalendarLink } from "@/components/domain/calendar-link";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonStyles } from "@/components/ui/button";
@@ -34,15 +35,29 @@ function DueBadge({ daysLeft, overdue }: { daysLeft: number; overdue: boolean })
 }
 
 function RenewDialog({ loan }: { loan: LoanCardData }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [state, formAction, pending] = useActionState<RenewState, FormData>(
-    renewLoanAction,
-    {},
-  );
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [dueDate, setDueDate] = useState<string | null>(null);
 
-  const newDueDate = state.dueDate
-    ? formatDate(state.dueDate)
-    : null;
+  const newDueDate = dueDate ? formatDate(dueDate) : null;
+
+  async function renew() {
+    setPending(true);
+    setError(null);
+    try {
+      const response = await http.post<{ ok: true; dueDate: string; title: string }>(
+        `/loans/${loan.id}/renew`,
+      );
+      setDueDate(response.data.dueDate);
+      router.refresh();
+    } catch (err) {
+      setError(toApiError(err).message);
+    } finally {
+      setPending(false);
+    }
+  }
 
   return (
     <>
@@ -67,21 +82,22 @@ function RenewDialog({ loan }: { loan: LoanCardData }) {
             <Button variant="secondary" onClick={() => setOpen(false)}>
               Batal
             </Button>
-            <form action={formAction}>
-              <input type="hidden" name="loanId" value={loan.id} />
-              <Button type="submit" disabled={pending || Boolean(state.dueDate)}>
-                {pending ? "Memproses..." : "Perpanjang"}
-              </Button>
-            </form>
+            <Button
+              type="button"
+              onClick={() => void renew()}
+              disabled={pending || Boolean(dueDate)}
+            >
+              {pending ? "Memproses..." : "Perpanjang"}
+            </Button>
           </>
         }
       >
-        {state.error ? (
+        {error ? (
           <p role="alert" className="text-sm font-medium text-danger">
-            {state.error}
+            {error}
           </p>
         ) : null}
-        {state.dueDate ? (
+        {dueDate ? (
           <p className="text-sm text-success">
             Perpanjangan berhasil. Jatuh tempo baru {newDueDate}.{" "}
             <Link href="/my-loans" className="font-medium underline">

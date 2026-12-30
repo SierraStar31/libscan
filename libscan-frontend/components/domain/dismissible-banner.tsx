@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { Icon } from "@/components/ui/icons";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 
 const listeners = new Set<() => void>();
@@ -64,17 +65,18 @@ export function DismissibleBanner({
           {linkLabel}
         </Link>
       </p>
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="sm"
         aria-label="Tutup pengingat"
         onClick={() => {
           window.sessionStorage.setItem(storageKey, "1");
           emit();
         }}
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-field hover:bg-black/5"
+        className="size-11 shrink-0 px-0"
       >
         <Icon name="close" className="size-4" />
-      </button>
+      </Button>
     </div>
   );
 }

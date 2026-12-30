@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useRef } from "react";
-import {
-  demoLoginAction,
-  loginAction,
-  resendVerificationAction,
-  type AuthState,
-} from "@/lib/actions/auth";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import axios from "axios";
+import { loginSchema, type LoginValues } from "@/lib/schemas/auth";
+import { http, toApiError } from "@/lib/http";
+import { homeForRole } from "@/lib/auth/roles";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { describedBy, Field } from "@/components/ui/field";
@@ -31,24 +32,65 @@ export function LoginForm({
   demoAccounts: DemoAccount[];
   sessionExpired: boolean;
 }) {
-  const [state, formAction, pending] = useActionState<AuthState, FormData>(
-    loginAction,
-    {},
-  );
-  const [resendState, resendAction, resendPending] = useActionState<
-    AuthState,
-    FormData
-  >(resendVerificationAction, {});
-  const identifierRef = useRef<HTMLInputElement>(null);
-  const passwordRef = useRef<HTMLInputElement>(null);
+  const router = useRouter();
+  const [formError, setFormError] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
+  const [resendNotice, setResendNotice] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (state.fieldErrors?.identifier) {
-      identifierRef.current?.focus();
-    } else if (state.fieldErrors?.password) {
-      passwordRef.current?.focus();
+  const {
+    register,
+    handleSubmit,
+    getValues,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginValues>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { identifier: "", password: "" },
+  });
+
+  const onSubmit = handleSubmit(async (values) => {
+    setFormError(null);
+    try {
+      const response = await axios.post<{ user: { role: "MEMBER" | "STAFF" | "ADMIN" } }>(
+        "/api/session/login",
+        values,
+      );
+      const target = next ?? homeForRole(response.data.user.role);
+      router.push(target);
+      router.refresh();
+    } catch (error) {
+      setFormError(toApiError(error).message);
     }
-  }, [state.fieldErrors]);
+  });
+
+  async function resendVerification() {
+    setResending(true);
+    setResendNotice(null);
+    try {
+      const identifier = getValues("identifier");
+      const response = await http.post<{ notice?: string }>(
+        "/auth/resend-verification",
+        { identifier },
+      );
+      setResendNotice(response.data.notice ?? "Link verifikasi baru telah dikirim.");
+    } catch (error) {
+      setFormError(toApiError(error).message);
+    } finally {
+      setResending(false);
+    }
+  }
+
+  async function demoLogin(email: string) {
+    setFormError(null);
+    try {
+      const response = await axios.post<{
+        user: { role: "MEMBER" | "STAFF" | "ADMIN" };
+      }>("/api/session/demo-login", { email });
+      router.push(homeForRole(response.data.user.role));
+      router.refresh();
+    } catch (error) {
+      setFormError(toApiError(error).message);
+    }
+  }
 
   return (
     <div className="rounded-card border border-line bg-paper p-6 sm:p-7">
@@ -67,34 +109,29 @@ export function LoginForm({
         {reset ? (
           <Alert tone="success">Password berhasil diganti, silakan masuk.</Alert>
         ) : null}
-        {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
+        {formError ? <Alert tone="danger">{formError}</Alert> : null}
+        {resendNotice ? <Alert tone="info">{resendNotice}</Alert> : null}
       </div>
 
-      <form action={formAction} className="mt-5 space-y-4">
-        <input type="hidden" name="next" value={next ?? ""} />
-
-        <Field id="identifier" label="NIM atau email" error={state.fieldErrors?.identifier}>
+      <form onSubmit={onSubmit} className="mt-5 space-y-4" noValidate>
+        <Field id="identifier" label="NIM atau email" error={errors.identifier?.message}>
           <Input
-            ref={identifierRef}
             id="identifier"
-            name="identifier"
             autoComplete="username"
             placeholder="2412005 atau 2412005@students.universitasmulia.ac.id"
-            aria-invalid={state.fieldErrors?.identifier ? true : undefined}
-            aria-describedby={describedBy("identifier", undefined, state.fieldErrors?.identifier)}
-            required
+            aria-invalid={errors.identifier ? true : undefined}
+            aria-describedby={describedBy("identifier", undefined, errors.identifier?.message)}
+            {...register("identifier")}
           />
         </Field>
 
-        <Field id="password" label="Password" error={state.fieldErrors?.password}>
+        <Field id="password" label="Password" error={errors.password?.message}>
           <PasswordInput
-            ref={passwordRef}
             id="password"
-            name="password"
             autoComplete="current-password"
-            aria-invalid={state.fieldErrors?.password ? true : undefined}
-            aria-describedby={describedBy("password", undefined, state.fieldErrors?.password)}
-            required
+            aria-invalid={errors.password ? true : undefined}
+            aria-describedby={describedBy("password", undefined, errors.password?.message)}
+            {...register("password")}
           />
         </Field>
 
@@ -107,59 +144,31 @@ export function LoginForm({
           </Link>
         </div>
 
-        <Button type="submit" size="lg" className="w-full" disabled={pending}>
-          {pending ? "Memproses..." : "Masuk"}
+        <Button type="submit" disabled={isSubmitting} className="w-full">
+          {isSubmitting ? "Masuk…" : "Masuk"}
         </Button>
+
+        {formError && /verifikasi/i.test(formError) ? (
+          <button
+            type="button"
+            onClick={resendVerification}
+            disabled={resending}
+            className="text-sm font-medium text-brand-700 underline-offset-4 hover:underline disabled:opacity-50"
+          >
+            {resending ? "Mengirim…" : "Kirim ulang link verifikasi"}
+          </button>
+        ) : null}
+
+        <p className="text-center text-sm text-muted">
+          Belum punya akun?{" "}
+          <Link
+            href="/register"
+            className="font-medium text-brand-700 underline-offset-4 hover:underline"
+          >
+            Daftar
+          </Link>
+        </p>
       </form>
-
-      {state.pendingEmail ? (
-        <div className="mt-4 rounded-field border border-warning/30 bg-warning-soft px-4 py-3">
-          <p className="text-sm font-medium text-warning">
-            Akun belum diverifikasi
-          </p>
-          <p className="mt-1 text-sm text-ink-soft">
-            Periksa email kampusmu, atau minta link verifikasi baru.
-          </p>
-          <form action={resendAction} className="mt-3 flex flex-wrap items-center gap-2">
-            <input type="hidden" name="identifier" value={state.pendingEmail} />
-            <Button type="submit" variant="secondary" size="sm" disabled={resendPending}>
-              {resendPending ? "Mengirim..." : "Kirim ulang link verifikasi"}
-            </Button>
-          </form>
-          {resendState.notice ? (
-            <p className="mt-2 text-xs text-ink-soft">{resendState.notice}</p>
-          ) : null}
-          {resendState.error ? (
-            <p className="mt-2 text-xs font-medium text-danger">{resendState.error}</p>
-          ) : null}
-          {resendState.emailSent === false && !resendState.demoLink ? (
-            <p className="mt-2 text-xs font-medium text-warning">
-              Email belum terkirim. Coba lagi beberapa saat lagi.
-            </p>
-          ) : null}
-          {resendState.demoLink ? (
-            <p className="mt-2 text-xs text-ink-soft">
-              Mode demo,{" "}
-              <Link
-                href={resendState.demoLink}
-                className="font-medium text-brand-700 underline"
-              >
-                buka tautan verifikasi
-              </Link>
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-
-      <p className="mt-6 text-sm text-muted">
-        Belum punya akun?{" "}
-        <Link
-          href="/register"
-          className="font-medium text-brand-700 underline-offset-4 hover:underline"
-        >
-          Daftar
-        </Link>
-      </p>
 
       {demoMode && demoAccounts.length > 0 ? (
         <div className="mt-6 border-t border-line pt-4">
@@ -168,16 +177,15 @@ export function LoginForm({
           </p>
           <div className="mt-2 grid gap-2">
             {demoAccounts.map((account) => (
-              <form key={account.email} action={demoLoginAction}>
-                <input type="hidden" name="email" value={account.email} />
-                <button
-                  type="submit"
-                  className="flex min-h-11 w-full items-center justify-between gap-3 rounded-field border border-line px-3 py-2 text-left text-sm text-ink-soft transition-colors hover:border-brand-700/40 hover:bg-brand-50"
-                >
-                  <span className="font-medium text-ink">{account.label}</span>
-                  <span className="text-xs text-muted">{account.hint}</span>
-                </button>
-              </form>
+              <button
+                key={account.email}
+                type="button"
+                onClick={() => demoLogin(account.email)}
+                className="flex min-h-11 w-full items-center justify-between gap-3 rounded-field border border-line px-3 py-2 text-left text-sm text-ink-soft transition-colors hover:border-brand-700/40 hover:bg-brand-50"
+              >
+                <span className="font-medium text-ink">{account.label}</span>
+                <span className="text-xs text-muted">{account.hint}</span>
+              </button>
             ))}
           </div>
         </div>

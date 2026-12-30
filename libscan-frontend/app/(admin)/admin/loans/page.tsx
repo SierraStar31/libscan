@@ -160,7 +160,7 @@ export default async function AdminLoansPage({
               name="overdue"
               value="true"
               defaultChecked={overdue}
-              className="size-4 rounded-badge accent-brand-700"
+              className="size-5 shrink-0 rounded-badge border-line accent-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2"
             />
             Terlambat
           </label>
@@ -235,7 +235,7 @@ export default async function AdminLoansPage({
                       <TD>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Link
-                            href={`/admin/loans?detail=${loan.id}`}
+                            href={`/admin/loans?detail=${loan.id}#detail`}
                             className={buttonStyles("secondary", "sm")}
                           >
                             Detail
@@ -296,7 +296,7 @@ export default async function AdminLoansPage({
                   ) : null}
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     <Link
-                      href={`/admin/loans?detail=${loan.id}`}
+                      href={`/admin/loans?detail=${loan.id}#detail`}
                       className={buttonStyles("secondary", "sm")}
                     >
                       Detail
@@ -326,7 +326,7 @@ export default async function AdminLoansPage({
       {detail ? (
         <section
           id="detail"
-          className="rounded-card border border-brand-700/25 bg-paper p-4"
+          className="scroll-mt-20 rounded-card border border-brand-700/25 bg-paper p-4"
         >
           <div className="flex items-start justify-between gap-2">
             <h2 className="text-base font-semibold text-ink">Detail pinjaman</h2>

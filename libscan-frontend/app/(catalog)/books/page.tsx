@@ -15,6 +15,9 @@ import {
   type BookSort,
 } from "@/lib/queries/books";
 import { cn } from "@/lib/cn";
+import { DismissibleBanner } from "@/components/domain/dismissible-banner";
+import { getSessionUser } from "@/lib/auth/guard";
+import { getMyLoanSummary } from "@/lib/queries/loans";
 
 export const instant = false;
 
@@ -36,12 +39,19 @@ export default async function BooksPage({ searchParams }: PageProps<"/books">) {
   const sort = parseSort(typeof params.sort === "string" ? params.sort : undefined);
   const page = Math.max(1, Number(params.page) || 1);
 
-  const [result, categories] = await Promise.all([
+  const user = await getSessionUser();
+  const [result, categories, summary] = await Promise.all([
     listBooks({ q, category: category || undefined, availableOnly, sort, page }),
     listCategories(),
+    user ? getMyLoanSummary() : Promise.resolve(null),
   ]);
 
   const hasFilter = Boolean(q || category || availableOnly);
+  const pageQuery = new URLSearchParams(
+    Object.entries({ q, category, available: availableOnly ? "1" : "", sort: sort === "title_asc" ? "" : sort })
+      .filter(([, v]) => v)
+      .map(([k, v]) => [k, String(v)]),
+  ).toString();
 
   const makeHref = (nextPage: number) => {
     const sp = new URLSearchParams();
@@ -56,6 +66,21 @@ export default async function BooksPage({ searchParams }: PageProps<"/books">) {
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
+      {summary?.blockedFromBorrowing ? (
+        <div className="-mx-4 mb-5 sm:-mx-6">
+          <DismissibleBanner
+            id="borrow-blocked"
+            message={
+              summary.overdueCount > 0
+                ? `${summary.overdueCount} buku lewat jatuh tempo.`
+                : `Denda belum lunas ${summary.unpaidFineCount} tagihan.`
+            }
+            href="/my-loans"
+            linkLabel="Lihat pinjaman"
+          />
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-serif text-3xl tracking-tight text-ink">
@@ -120,7 +145,7 @@ export default async function BooksPage({ searchParams }: PageProps<"/books">) {
               name="available"
               value="1"
               defaultChecked={availableOnly}
-              className="size-4 rounded-badge border-line accent-brand-700"
+              className="size-5 shrink-0 rounded-badge border-line accent-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2"
             />
             Hanya yang tersedia
           </label>
@@ -158,7 +183,7 @@ export default async function BooksPage({ searchParams }: PageProps<"/books">) {
         ) : (
           <div className={cn("grid gap-4 sm:grid-cols-2 lg:grid-cols-3")}>
             {result.items.map((book) => (
-              <BookCard key={book.id} book={book} />
+              <BookCard key={book.id} book={book} from={pageQuery} />
             ))}
           </div>
         )}

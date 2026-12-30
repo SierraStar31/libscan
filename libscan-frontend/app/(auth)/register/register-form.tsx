@@ -1,52 +1,86 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState } from "react";
-import { registerAction, type AuthState } from "@/lib/actions/auth";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { registerSchema, type RegisterValues } from "@/lib/schemas/auth";
+import { EMAIL_DOMAIN } from "@/lib/schemas/common";
+import { http, toApiError } from "@/lib/http";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { describedBy, Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 
-const DOMAIN = "students.universitasmulia.ac.id";
+type RegisterResult = {
+  notice?: string;
+  pendingEmail?: string;
+  demoLink?: string;
+  demoEmail?: string;
+  emailSent?: boolean;
+};
+
+const DOMAIN = EMAIL_DOMAIN;
 
 export function RegisterForm() {
-  const [state, formAction, pending] = useActionState<AuthState, FormData>(
-    registerAction,
-    {},
-  );
-  const [clientError, setClientError] = useState<string | null>(null);
-  const [nim, setNim] = useState("");
-  const [email, setEmail] = useState("");
-  const nimRef = useRef<HTMLInputElement>(null);
-  const emailRef = useRef<HTMLInputElement>(null);
-  const nameRef = useRef<HTMLInputElement>(null);
-  const passwordRef = useRef<HTMLInputElement>(null);
-  const confirmationRef = useRef<HTMLInputElement>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [result, setResult] = useState<RegisterResult | null>(null);
 
-  useEffect(() => {
-    const errors = state.fieldErrors;
-    if (!errors) return;
-    if (errors.nim) nimRef.current?.focus();
-    else if (errors.email) emailRef.current?.focus();
-    else if (errors.name) nameRef.current?.focus();
-    else if (errors.password) passwordRef.current?.focus();
-    else if (errors.confirmation) confirmationRef.current?.focus();
-  }, [state.fieldErrors]);
+  const {
+    register,
+    handleSubmit,
+    watch,
+    setValue,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<RegisterValues>({
+    resolver: zodResolver(registerSchema),
+    defaultValues: { nim: "", email: "", name: "", password: "", confirmation: "" },
+  });
 
-  if (state.pendingEmail && state.notice) {
+  const nim = watch("nim") ?? "";
+  const email = watch("email") ?? "";
+
+  function onNimChange(raw: string) {
+    const next = raw.replace(/\D/g, "").slice(0, 7);
+    const previousAuto = nim ? `${nim}@${DOMAIN}` : "";
+    setValue("nim", next, { shouldValidate: true });
+    if (email === "" || email === previousAuto) {
+      setValue("email", next ? `${next}@${DOMAIN}` : "", { shouldValidate: true });
+    }
+  }
+
+  const onSubmit = handleSubmit(async (values) => {
+    setFormError(null);
+    try {
+      const response = await http.post<RegisterResult>("/auth/register", values);
+      setResult(response.data);
+    } catch (error) {
+      const apiError = toApiError(error);
+      if (apiError.errors) {
+        for (const [field, message] of Object.entries(apiError.errors)) {
+          if (field in values) {
+            setError(field as keyof RegisterValues, { message });
+          }
+        }
+      }
+      setFormError(apiError.message);
+    }
+  });
+
+  if (result?.pendingEmail && result.notice) {
     return (
       <div className="rounded-card border border-line bg-paper p-6 sm:p-7">
         <h1 className="text-xl font-semibold text-ink">Cek email kampusmu</h1>
         <p className="mt-2 text-sm leading-relaxed text-ink-soft">
           Link verifikasi dikirim ke{" "}
-          <span className="font-medium text-ink">{state.pendingEmail}</span>. Buka
+          <span className="font-medium text-ink">{result.pendingEmail}</span>. Buka
           email tersebut untuk mengaktifkan akun.
         </p>
         <p className="mt-2 text-sm text-muted">Cek folder spam jika tidak ada.</p>
 
-        {state.emailSent === false && !state.demoLink ? (
+        {result.emailSent === false && !result.demoLink ? (
           <Alert tone="warning" className="mt-5" title="Email belum terkirim">
             <p>
               Kami gagal mengirim email verifikasi. Coba tautan di bawah ini atau
@@ -55,7 +89,7 @@ export function RegisterForm() {
           </Alert>
         ) : null}
 
-        {state.demoLink ? (
+        {result.demoLink ? (
           <Alert tone="info" className="mt-5" title="Mode demo">
             <p>
               Pengiriman email belum aktif di lingkungan ini, jadi tautan
@@ -63,7 +97,7 @@ export function RegisterForm() {
             </p>
             <p className="mt-2">
               <Link
-                href={state.demoLink}
+                href={result.demoLink}
                 className="font-medium text-brand-700 underline"
               >
                 Buka halaman verifikasi
@@ -92,60 +126,23 @@ export function RegisterForm() {
         Gunakan NIM dan email kampus. Akun aktif setelah link verifikasi dibuka.
       </p>
 
-      {state.error ? (
+      {formError ? (
         <Alert tone="danger" className="mt-4">
-          {state.error}
+          {formError}
         </Alert>
       ) : null}
 
-      <form
-        action={formAction}
-        className="mt-5 space-y-4"
-        onSubmit={(event) => {
-          const password = passwordRef.current?.value ?? "";
-          const confirmation = confirmationRef.current?.value ?? "";
-          if (password !== confirmation) {
-            event.preventDefault();
-            setClientError("Konfirmasi password tidak sama");
-            confirmationRef.current?.focus();
-            return;
-          }
-          setClientError(null);
-        }}
-      >
-        <Field
-          id="nim"
-          label="NIM"
-          hint="7 digit, contoh 2412005"
-          error={state.fieldErrors?.nim}
-        >
+      <form onSubmit={onSubmit} className="mt-5 space-y-4" noValidate>
+        <Field id="nim" label="NIM" hint="7 digit, contoh 2412005" error={errors.nim?.message}>
           <Input
-            ref={nimRef}
             id="nim"
-            name="nim"
             inputMode="numeric"
             autoComplete="username"
             maxLength={7}
-            value={nim}
-            aria-invalid={state.fieldErrors?.nim ? true : undefined}
-            aria-describedby={describedBy(
-              "nim",
-              "7 digit, contoh 2412005",
-              state.fieldErrors?.nim,
-            )}
-            onChange={(event) => {
-              const next = event.target.value.replace(/\D/g, "").slice(0, 7);
-              const previousAuto = nim ? `${nim}@${DOMAIN}` : "";
-              setNim(next);
-              setEmail((current) =>
-                current === "" || current === previousAuto
-                  ? next
-                    ? `${next}@${DOMAIN}`
-                    : ""
-                  : current,
-              );
-            }}
-            required
+            aria-invalid={errors.nim ? true : undefined}
+            aria-describedby={describedBy("nim", "7 digit, contoh 2412005", errors.nim?.message)}
+            {...register("nim")}
+            onChange={(event) => onNimChange(event.target.value)}
           />
         </Field>
 
@@ -153,35 +150,29 @@ export function RegisterForm() {
           id="email"
           label="Email kampus"
           hint={`Harus sama dengan NIM, contoh 2412005@${DOMAIN}`}
-          error={state.fieldErrors?.email}
+          error={errors.email?.message}
         >
           <Input
-            ref={emailRef}
             id="email"
-            name="email"
             type="email"
             autoComplete="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            aria-invalid={state.fieldErrors?.email ? true : undefined}
+            aria-invalid={errors.email ? true : undefined}
             aria-describedby={describedBy(
               "email",
               `Harus sama dengan NIM, contoh 2412005@${DOMAIN}`,
-              state.fieldErrors?.email,
+              errors.email?.message,
             )}
-            required
+            {...register("email")}
           />
         </Field>
 
-        <Field id="name" label="Nama lengkap" error={state.fieldErrors?.name}>
+        <Field id="name" label="Nama lengkap" error={errors.name?.message}>
           <Input
-            ref={nameRef}
             id="name"
-            name="name"
             autoComplete="name"
-            aria-invalid={state.fieldErrors?.name ? true : undefined}
-            aria-describedby={describedBy("name", undefined, state.fieldErrors?.name)}
-            required
+            aria-invalid={errors.name ? true : undefined}
+            aria-describedby={describedBy("name", undefined, errors.name?.message)}
+            {...register("name")}
           />
         </Field>
 
@@ -189,47 +180,41 @@ export function RegisterForm() {
           id="password"
           label="Password"
           hint="8 sampai 64 karakter, memuat huruf dan angka"
-          error={state.fieldErrors?.password}
+          error={errors.password?.message}
         >
           <PasswordInput
-            ref={passwordRef}
             id="password"
-            name="password"
             autoComplete="new-password"
-            aria-invalid={state.fieldErrors?.password ? true : undefined}
+            aria-invalid={errors.password ? true : undefined}
             aria-describedby={describedBy(
               "password",
               "8 sampai 64 karakter, memuat huruf dan angka",
-              state.fieldErrors?.password,
+              errors.password?.message,
             )}
-            required
+            {...register("password")}
           />
         </Field>
 
         <Field
           id="confirmation"
           label="Konfirmasi password"
-          error={clientError ?? state.fieldErrors?.confirmation}
+          error={errors.confirmation?.message}
         >
           <PasswordInput
-            ref={confirmationRef}
             id="confirmation"
-            name="confirmation"
             autoComplete="new-password"
-            aria-invalid={
-              clientError || state.fieldErrors?.confirmation ? true : undefined
-            }
+            aria-invalid={errors.confirmation ? true : undefined}
             aria-describedby={describedBy(
               "confirmation",
               undefined,
-              clientError ?? state.fieldErrors?.confirmation,
+              errors.confirmation?.message,
             )}
-            required
+            {...register("confirmation")}
           />
         </Field>
 
-        <Button type="submit" size="lg" className="w-full" disabled={pending}>
-          {pending ? "Mendaftarkan..." : "Daftar"}
+        <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
+          {isSubmitting ? "Mendaftarkan..." : "Daftar"}
         </Button>
       </form>
 

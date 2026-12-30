@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import axios from "axios";
 import { BrandMark } from "@/components/shell/brand-mark";
 import {
   isActivePath,
@@ -22,7 +23,6 @@ export type ShellUser = {
 
 type AppShellProps = {
   user: ShellUser | null;
-  logout?: () => void | Promise<void>;
   children: ReactNode;
 };
 
@@ -163,24 +163,39 @@ function NavLink({
   );
 }
 
-function LogoutButton({ logout }: { logout: () => void | Promise<void> }) {
+function LogoutButton() {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+
+  async function logout() {
+    setPending(true);
+    try {
+      await axios.post("/api/session/logout");
+    } catch {
+      // Tetap lanjut ke halaman masuk; cookie sesi dihapus server Next.
+    }
+    router.replace("/login");
+    router.refresh();
+  }
+
   return (
-    <form action={logout}>
-      <button type="submit" className={buttonStyles("onDark", "sm")}>
-        <Icon name="logout" className="size-4" />
-        Keluar
-      </button>
-    </form>
+    <button
+      type="button"
+      onClick={() => void logout()}
+      disabled={pending}
+      className={buttonStyles("onDark", "sm")}
+    >
+      <Icon name="logout" className="size-4" />
+      {pending ? "Keluar..." : "Keluar"}
+    </button>
   );
 }
 
 function MemberShell({
   user,
-  logout,
   children,
 }: {
   user: ShellUser;
-  logout: () => void | Promise<void>;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -207,7 +222,7 @@ function MemberShell({
             <span className="hidden max-w-32 truncate text-sm text-brand-200 sm:inline">
               {user.name}
             </span>
-            <LogoutButton logout={logout} />
+            <LogoutButton />
           </div>
         </div>
       </header>
@@ -229,7 +244,7 @@ function MemberShell({
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex min-h-14 flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] transition-colors",
+                    "flex min-h-14 flex-col items-center justify-center gap-1 px-1 py-2 text-xs transition-colors",
                     active
                       ? "bg-white/10 font-semibold text-white"
                       : "text-brand-200 hover:bg-white/5 hover:text-white",
@@ -251,11 +266,9 @@ function MemberShell({
 
 function StaffShell({
   user,
-  logout,
   children,
 }: {
   user: ShellUser;
-  logout: () => void | Promise<void>;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -327,7 +340,7 @@ function StaffShell({
         <p className="px-1 pb-2 text-xs text-brand-200">
           {user.role === "ADMIN" ? "Admin" : "Petugas"}
         </p>
-        <LogoutButton logout={logout} />
+        <LogoutButton />
       </div>
     </>
   );
@@ -387,7 +400,7 @@ function StaffShell({
   );
 }
 
-export function AppShell({ user, logout, children }: AppShellProps) {
+export function AppShell({ user, children }: AppShellProps) {
   if (!user) {
     return (
       <div className="flex min-h-dvh flex-col bg-paper">
@@ -400,19 +413,9 @@ export function AppShell({ user, logout, children }: AppShellProps) {
     );
   }
 
-  const noop = async () => {};
-
   if (user.role === "MEMBER") {
-    return (
-      <MemberShell user={user} logout={logout ?? noop}>
-        {children}
-      </MemberShell>
-    );
+    return <MemberShell user={user}>{children}</MemberShell>;
   }
 
-  return (
-    <StaffShell user={user} logout={logout ?? noop}>
-      {children}
-    </StaffShell>
-  );
+  return <StaffShell user={user}>{children}</StaffShell>;
 }

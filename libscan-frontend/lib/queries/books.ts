@@ -1,5 +1,4 @@
-import { prisma } from "@/lib/db";
-import { PAGE_SIZE } from "@/lib/constants";
+import { serverJson } from "@/lib/api";
 
 export type BookSort = "title_asc" | "title_desc" | "newest";
 
@@ -24,16 +23,15 @@ export type BookListResult = {
   totalPages: number;
 };
 
-const sortMap: Record<BookSort, object> = {
-  title_asc: { title: "asc" },
-  title_desc: { title: "desc" },
-  newest: { createdAt: "desc" },
-};
-
 export function parseSort(value: string | undefined): BookSort {
   if (value === "title_desc" || value === "newest") return value;
   return "title_asc";
 }
+
+type BackendPage<T> = {
+  data: T[];
+  meta: { page: number; limit: number; total: number; totalPages: number };
+};
 
 export async function listBooks(params: {
   q?: string;
@@ -43,128 +41,51 @@ export async function listBooks(params: {
   page?: number;
   limit?: number;
 }): Promise<BookListResult> {
-  const page = Math.max(1, params.page ?? 1);
-  const limit = params.limit ?? PAGE_SIZE;
-  const q = params.q?.trim();
+  const query = new URLSearchParams();
+  if (params.q?.trim()) query.set("q", params.q.trim());
+  if (params.category) query.set("category", params.category);
+  if (params.availableOnly) query.set("availableOnly", "true");
+  if (params.sort) query.set("sort", params.sort);
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
 
-  const where = {
-    deletedAt: null,
-    ...(params.category ? { category: params.category } : {}),
-    ...(params.availableOnly
-      ? { copies: { some: { status: "AVAILABLE" as const } } }
-      : {}),
-    ...(q
-      ? {
-          OR: [
-            { title: { contains: q, mode: "insensitive" as const } },
-            { author: { contains: q, mode: "insensitive" as const } },
-            { isbn: { contains: q, mode: "insensitive" as const } },
-          ],
-        }
-      : {}),
-  };
+  const result = await serverJson<BackendPage<BookListItem>>(
+    `/api/books?${query.toString()}`,
+  );
 
-  const [rows, total] = await Promise.all([
-    prisma.book.findMany({
-      where,
-      orderBy: sortMap[params.sort ?? "title_asc"],
-      skip: (page - 1) * limit,
-      take: limit,
-      select: {
-        id: true,
-        title: true,
-        author: true,
-        category: true,
-        isbn: true,
-        copies: { select: { status: true } },
-        _count: {
-          select: {
-            reservations: { where: { status: "WAITING" } },
-          },
-        },
-      },
-    }),
-    prisma.book.count({ where }),
-  ]);
-
-  const items: BookListItem[] = rows.map((row) => {
-    const counts = { AVAILABLE: 0, BORROWED: 0, RESERVED: 0, LOST: 0 };
-    for (const copy of row.copies) counts[copy.status] += 1;
-    return {
-      id: row.id,
-      title: row.title,
-      author: row.author,
-      category: row.category,
-      isbn: row.isbn,
-      total: row.copies.length,
-      available: counts.AVAILABLE,
-      borrowed: counts.BORROWED,
-      reserved: counts.RESERVED,
-      lost: counts.LOST,
-      waiting: row._count.reservations,
-    };
-  });
+  if (!result) {
+    return { items: [], total: 0, page: 1, totalPages: 1 };
+  }
 
   return {
-    items,
-    total,
-    page,
-    totalPages: Math.max(1, Math.ceil(total / limit)),
+    items: result.data,
+    total: result.meta.total,
+    page: result.meta.page,
+    totalPages: Math.max(1, result.meta.totalPages),
   };
 }
 
 export async function listCategories() {
-  const groups = await prisma.book.groupBy({
-    by: ["category"],
-    where: { deletedAt: null },
-    _count: { _all: true },
-    orderBy: { category: "asc" },
-  });
-
-  return groups.map((group) => ({
-    category: group.category,
-    count: group._count._all,
-  }));
+  const result = await serverJson<{ category: string; count: number }[]>(
+    "/api/books/categories",
+  );
+  return result ?? [];
 }
 
 export async function getBookDetail(id: string) {
-  const book = await prisma.book.findFirst({
-    where: { id, deletedAt: null },
-    select: {
-      id: true,
-      title: true,
-      author: true,
-      category: true,
-      isbn: true,
-      price: true,
-      copies: {
-        select: { id: true, code: true, status: true },
-        orderBy: { code: "asc" },
-      },
-      _count: {
-        select: { reservations: { where: { status: "WAITING" } } },
-      },
-    },
-  });
-
-  if (!book) return null;
-
-  const counts = { AVAILABLE: 0, BORROWED: 0, RESERVED: 0, LOST: 0 };
-  for (const copy of book.copies) counts[copy.status] += 1;
-
-  return {
-    id: book.id,
-    title: book.title,
-    author: book.author,
-    category: book.category,
-    isbn: book.isbn,
-    price: book.price,
-    copies: book.copies,
-    total: book.copies.length,
-    available: counts.AVAILABLE,
-    borrowed: counts.BORROWED,
-    reserved: counts.RESERVED,
-    lost: counts.LOST,
-    waiting: book._count.reservations,
-  };
+  return serverJson<{
+    id: string;
+    title: string;
+    author: string;
+    category: string;
+    isbn: string | null;
+    price: number;
+    copies: { id: string; code: string; status: string }[];
+    total: number;
+    available: number;
+    borrowed: number;
+    reserved: number;
+    lost: number;
+    waiting: number;
+  }>(`/api/books/${id}`);
 }

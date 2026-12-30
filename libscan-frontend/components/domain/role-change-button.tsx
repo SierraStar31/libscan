@@ -1,17 +1,13 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { changeRoleAction, type UserFormState } from "@/lib/actions/users";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { http, toApiError } from "@/lib/http";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/select";
-
-const roleLabels: Record<string, string> = {
-  MEMBER: "Anggota",
-  STAFF: "Petugas",
-  ADMIN: "Admin",
-};
+import { roleLabels } from "@/lib/auth/roles";
 
 export function RoleChangeButton({
   userId,
@@ -24,12 +20,27 @@ export function RoleChangeButton({
   role: string;
   disabledReason?: string | null;
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState(role);
-  const [state, formAction, pending] = useActionState<UserFormState, FormData>(
-    changeRoleAction,
-    {},
-  );
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  async function submit() {
+    setPending(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      await http.patch(`/admin/users/${userId}/role`, { role: selected });
+      setSuccess("Peran diperbarui");
+      router.refresh();
+    } catch (err) {
+      setError(toApiError(err).message);
+    } finally {
+      setPending(false);
+    }
+  }
 
   if (disabledReason) {
     return (
@@ -55,21 +66,19 @@ export function RoleChangeButton({
             <Button variant="secondary" onClick={() => setOpen(false)}>
               Batal
             </Button>
-            <Button type="submit" form={`role-form-${userId}`} disabled={pending}>
+            <Button type="button" onClick={() => void submit()} disabled={pending}>
               {pending ? "Menyimpan..." : "Simpan"}
             </Button>
           </>
         }
       >
-        <form id={`role-form-${userId}`} action={formAction} className="space-y-3">
-          <input type="hidden" name="userId" value={userId} />
+        <div className="space-y-3">
           <div>
             <label htmlFor={`role-${userId}`} className="text-sm font-medium text-ink">
               Peran
             </label>
             <Select
               id={`role-${userId}`}
-              name="role"
               value={selected}
               onChange={(event) => setSelected(event.target.value)}
               className="mt-1.5"
@@ -81,9 +90,9 @@ export function RoleChangeButton({
               ))}
             </Select>
           </div>
-          {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
-          {state.success ? <Alert tone="success">{state.success}</Alert> : null}
-        </form>
+          {error ? <Alert tone="danger">{error}</Alert> : null}
+          {success ? <Alert tone="success">{success}</Alert> : null}
+        </div>
       </Dialog>
     </>
   );

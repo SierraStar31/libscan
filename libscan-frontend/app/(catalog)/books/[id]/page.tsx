@@ -24,8 +24,11 @@ export async function generateMetadata({
   return { title: book ? book.title : "Buku tidak ditemukan" };
 }
 
-export default async function BookDetailPage({ params }: PageProps<"/books/[id]">) {
+export default async function BookDetailPage({ params, searchParams }: PageProps<"/books/[id]">) {
   const { id } = await params;
+  const sp = await searchParams;
+  const backHref =
+    typeof sp.from === "string" && sp.from ? `/books?${sp.from}` : "/books";
   const [book, user] = await Promise.all([getBookDetail(id), getSessionUser()]);
 
   if (!book) notFound();
@@ -39,7 +42,7 @@ export default async function BookDetailPage({ params }: PageProps<"/books/[id]"
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6">
       <Link
-        href="/books"
+        href={backHref}
         className="inline-flex items-center gap-2 text-sm font-medium text-muted hover:text-brand-700"
       >
         <Icon name="arrowLeft" className="size-4" />

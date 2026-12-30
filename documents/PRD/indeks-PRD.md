@@ -16,12 +16,12 @@ Dokumen ini adalah pengantar untuk 17 PRD. Isinya: daftar PRD dan pemetaannya ke
 | PRD-005 | F-05 Pengembalian | P-05 | `/admin/return` | `POST /loans/return` |
 | PRD-006 | F-06 Perpanjangan | P-06 | `/my-loans` | `POST /loans/:id/renew` |
 | PRD-007 | F-07 Pinjaman dan denda saya | pendukung | `/my-loans` | `GET /loans/me`, `/loans/me/summary`, `/fines/me` |
-| PRD-008 | F-08 Reservasi buku | P-07, P-10 | `/my-reservations` | `POST /reservations`, `GET /reservations/me`, `POST /reservations/:id/cancel` |
+| PRD-008 | F-08 Reservasi buku | P-07, P-10 | `/my-reservations` | `POST /reservations`, `GET /reservations/me`, `DELETE /reservations/:id` |
 | PRD-009 | F-09 Pengingat ke kalender | P-09 | `/my-loans` | (tanpa endpoint; tombol membuka aplikasi kalender bawaan perangkat) |
 | PRD-010 | F-10 Manajemen koleksi | P-03 | `/admin/books`, `/admin/books/[id]` | `/admin/books*`, `/admin/copies/:id` |
-| PRD-011 | F-11 QR eksemplar | P-03 | `/admin/qr-print` | `/admin/copies/:code/qr`, `/admin/copies/qr-batch`, `/admin/copies/mark-printed` |
+| PRD-011 | F-11 QR eksemplar | P-03 | `/admin/qr-print` | `/qr/:code`, `/admin/copies`, `/admin/copies/mark-printed` |
 | PRD-012 | F-12 Pantau pinjaman | pendukung | `/admin/loans` | `GET /loans`, `/loans/summary`, `/loans/:id` |
-| PRD-013 | F-13 Kelola denda | P-08 | `/admin/fines` | `GET /fines`, `POST /fines/:id/pay`, `/fines/pay-all` |
+| PRD-013 | F-13 Kelola denda | P-08 | `/admin/fines` | `GET /fines`, `POST /fines/:id/pay`, `POST /fines/user/:userId/pay-all` |
 | PRD-014 | F-14 Penanganan buku hilang | P-12 | `/admin/loans` (tombol) | `POST /loans/:id/mark-lost` |
 | PRD-015 | F-15 Dashboard | pendukung | `/admin/dashboard` | `/admin/dashboard/*` |
 | PRD-016 | F-16 Kelola akun dan peran | P-11 | `/admin/users` | `/admin/users*` |
@@ -43,9 +43,9 @@ Setiap PRD memiliki 22 bagian dengan urutan sama: Informasi dokumen; Ringkasan; 
 
 **Format galat** (seluruh endpoint)
 ```json
-{ "statusCode": 409, "code": "COPY_NOT_AVAILABLE", "message": "Buku ini sedang dipinjam", "errors": [] }
+{ "statusCode": 409, "code": "COPY_NOT_AVAILABLE", "message": "Eksemplar tidak tersedia" }
 ```
-`errors` berisi `{ "field", "message" }` untuk galat validasi (400). Pesan selalu berbahasa Indonesia.
+`errors` berisi objek `{ "namaKolom": "pesan" }` untuk galat validasi (400); tidak ada pada galat lain. Pesan selalu berbahasa Indonesia.
 
 **Paginasi**: parameter `page` (mulai 1) dan `limit`; respons `{ "data": [...], "meta": { "page", "limit", "total", "totalPages" } }`.
 

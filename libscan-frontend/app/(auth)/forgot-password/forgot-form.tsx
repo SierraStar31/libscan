@@ -1,33 +1,65 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useState } from "react";
-import {
-  requestPasswordResetAction,
-  type AuthState,
-} from "@/lib/actions/auth";
+import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { forgotPasswordSchema } from "@/lib/schemas/auth";
+import { http, toApiError } from "@/lib/http";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { describedBy, Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 
+type ForgotValues = { identifier: string };
+
+type ForgotResult = {
+  notice?: string;
+  sentAt?: string;
+  emailSent?: boolean;
+  demoLink?: string;
+};
+
 export function ForgotPasswordForm() {
-  const [state, formAction, pending] = useActionState<AuthState, FormData>(
-    requestPasswordResetAction,
-    {},
-  );
+  const [result, setResult] = useState<ForgotResult | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [now, setNow] = useState(0);
 
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<ForgotValues>({
+    resolver: zodResolver(forgotPasswordSchema),
+    defaultValues: { identifier: "" },
+  });
+
   useEffect(() => {
-    if (!state.sentAt) return;
+    if (!result?.sentAt) return;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [state.sentAt]);
+  }, [result?.sentAt]);
 
-  const elapsed = now > 0 && state.sentAt
-    ? Math.floor((now - Date.parse(state.sentAt)) / 1000)
+  const elapsed =
+    now > 0 && result?.sentAt
+      ? Math.floor((now - Date.parse(result.sentAt)) / 1000)
+      : 0;
+  const cooldown = result?.sentAt
+    ? Math.max(0, Math.min(60, 60 - elapsed))
     : 0;
-  const cooldown = state.sentAt ? Math.max(0, Math.min(60, 60 - elapsed)) : 0;
+
+  const onSubmit = handleSubmit(async (values) => {
+    setFormError(null);
+    try {
+      const response = await http.post<ForgotResult>(
+        "/auth/forgot-password",
+        values,
+      );
+      setResult(response.data);
+    } catch (error) {
+      setFormError(toApiError(error).message);
+    }
+  });
 
   return (
     <div className="rounded-card border border-line bg-paper p-6 sm:p-7">
@@ -37,13 +69,19 @@ export function ForgotPasswordForm() {
         ulang password.
       </p>
 
-      {state.notice ? (
-        <Alert tone="info" className="mt-4">
-          {state.notice}
+      {formError ? (
+        <Alert tone="danger" className="mt-4">
+          {formError}
         </Alert>
       ) : null}
 
-      {state.emailSent === false && !state.demoLink ? (
+      {result?.notice ? (
+        <Alert tone="info" className="mt-4">
+          {result.notice}
+        </Alert>
+      ) : null}
+
+      {result?.emailSent === false && !result.demoLink ? (
         <Alert tone="warning" className="mt-3" title="Email belum terkirim">
           <p>
             Kami gagal mengirim email. Coba kirim ulang beberapa saat lagi, atau
@@ -52,45 +90,44 @@ export function ForgotPasswordForm() {
         </Alert>
       ) : null}
 
-      {state.demoLink ? (
+      {result?.demoLink ? (
         <Alert tone="info" className="mt-3" title="Mode demo">
-          <Link href={state.demoLink} className="font-medium text-brand-700 underline">
+          <Link href={result.demoLink} className="font-medium text-brand-700 underline">
             Buka tautan atur ulang password
           </Link>
         </Alert>
       ) : null}
 
-      <form action={formAction} className="mt-5 space-y-4">
+      <form onSubmit={onSubmit} className="mt-5 space-y-4" noValidate>
         <Field
           id="identifier"
           label="NIM atau email"
-          error={state.fieldErrors?.identifier}
+          error={errors.identifier?.message}
         >
           <Input
             id="identifier"
-            name="identifier"
             autoComplete="username"
             placeholder="2412005 atau 2412005@students.universitasmulia.ac.id"
-            aria-invalid={state.fieldErrors?.identifier ? true : undefined}
+            aria-invalid={errors.identifier ? true : undefined}
             aria-describedby={describedBy(
               "identifier",
               undefined,
-              state.fieldErrors?.identifier,
+              errors.identifier?.message,
             )}
-            required
+            {...register("identifier")}
           />
         </Field>
 
-        <Button type="submit" size="lg" className="w-full" disabled={pending}>
-          {pending ? "Mengirim..." : "Kirim link"}
+        <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
+          {isSubmitting ? "Mengirim..." : "Kirim link"}
         </Button>
 
-        {state.notice ? (
+        {result?.notice ? (
           <Button
             type="submit"
             variant="secondary"
             className="w-full"
-            disabled={cooldown > 0 || pending}
+            disabled={cooldown > 0 || isSubmitting}
           >
             {cooldown > 0 ? `Kirim ulang dalam ${cooldown} detik` : "Kirim ulang"}
           </Button>

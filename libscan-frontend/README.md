@@ -6,10 +6,10 @@ Sistem peminjaman mandiri buku perpustakaan kampus dengan QR Code.
 
 | Aplikasi | Port | Peran |
 |---|---|---|
-| `libscan-frontend` (Next.js) | 3000 | UI, halaman, server actions, **proxy tipis** ke API backend, cookie sesi httpOnly. Tidak memegang database. |
-| `libscan-backend` (NestJS) | 4000 | **Satu-satunya** pemilik basis data (Prisma + PostgreSQL). Seluruh logika bisnis dan endpoint API. |
+| `libscan-frontend` (Next.js) | 3000 | UI dan halaman; **proxy tipis** ke API backend; cookie sesi httpOnly. Tidak memegang database. |
+| `libscan-backend` (NestJS) | 4000 | **Satu-satunya** pemilik basis data (Prisma + SQLite). Seluruh logika bisnis dan endpoint API. |
 
-Alur: browser -> Next.js (cookie `libscan_session`) -> proxy `/api/proxy/[...path]` -> NestJS (`Authorization: Bearer`) -> PostgreSQL.
+Alur: browser -> Next.js (cookie `libscan_session`) -> proxy `/api/proxy/[...path]` -> NestJS (`Authorization: Bearer`) -> SQLite (`documents/be-library/dev.db`).
 
 - Frontend tidak punya Prisma/DB lagi. Skema & migrasi hanya ada di `libscan-backend/prisma`.
 - Dua `.env` (frontend dan backend) harus memakai **`JWT_SECRET` yang sama** agar cookie sesi bisa diteruskan sebagai Bearer.
@@ -18,53 +18,23 @@ Alur: browser -> Next.js (cookie `libscan_session`) -> proxy `/api/proxy/[...pat
 ## Prasyarat
 
 - Node.js 26+
-- Docker Desktop
 - Kedua aplikasi (`libscan-backend` dan `libscan-frontend`) — jalankan backend lebih dulu
+
+Tidak perlu Docker: database SQLite hanya berupa file.
 
 ## Database
 
-LibScan memakai container PostgreSQL yang sudah ada di mesin ini:
-
-| Container | Port | Database |
-|---|---|---|
-| `postgres` | 5432 | `libscan` (LibScan) dan `nestjs_db` (proyek lain, tidak diubah) |
-| `pgadmin` | 5050 | antarmuka pgAdmin |
-
-`nestjs_db` sengaja dibiarkan utuh. LibScan memakai database sendiri di instance
-yang sama.
-
-### Menyiapkan dari nol
-
-Bila container `postgres` belum ada, buat sekali:
-
-```bash
-docker run -d --name postgres \
-  -e POSTGRES_USER=postgres \
-  -e POSTGRES_PASSWORD=postgres \
-  -e POSTGRES_DB=postgres \
-  -p 5432:5432 \
-  -v postgres_data:/var/lib/postgresql/data \
-  --restart unless-stopped \
-  postgres:16-alpine
-```
-
-Lalu buat role dan database LibScan:
-
-```bash
-docker exec postgres psql -U postgres -c "CREATE ROLE libscan WITH LOGIN PASSWORD 'libscan' CREATEDB;"
-docker exec postgres psql -U postgres -c "CREATE DATABASE libscan OWNER libscan;"
-```
-
-`CREATEDB` diperlukan karena `prisma migrate dev` membuat shadow database.
+Database adalah **SQLite** (`documents/be-library/dev.db`), diatur lewat
+`DATABASE_URL="file:../documents/be-library/dev.db"` di `libscan-backend/.env`
+(path relatif dari folder `libscan-backend`).
 
 ### Menyiapkan backend (database dimiliki backend)
 
 ```bash
 cd libscan-backend
 npm install
-cp .env.example .env          # isi DATABASE_URL + JWT_SECRET
-npm run db:up                 # nyalakan container postgres + pgadmin
-npm run db:migrate            # terapkan migrasi
+cp .env.example .env          # DATABASE_URL + JWT_SECRET
+npm run db:migrate            # terapkan migrasi SQLite
 npm run db:generate
 npm run db:seed               # isi data contoh
 npm run start:dev             # :4000
@@ -88,21 +58,7 @@ Perintah `db:*` ada di `libscan-backend` (pemilik database):
 ```bash
 npm run db:studio   # Prisma Studio
 npm run db:reset    # hapus lalu bangun ulang database + seed
-npm run db:down     # hentikan container
 ```
-
-### Membuka di pgAdmin
-
-pgAdmin berjalan di dalam Docker, jadi host database **bukan** `localhost`.
-Daftarkan server baru sekali di [http://localhost:5050](http://localhost:5050):
-
-| Kolom | Nilai |
-|---|---|
-| Host | `host.docker.internal` |
-| Port | `5432` |
-| Maintenance database | `libscan` |
-| Username | `libscan` |
-| Password | `libscan` |
 
 ## Akun demo (hasil seed)
 
@@ -167,14 +123,15 @@ Akun 2412006 sengaja berstatus `PENDING` untuk menguji alur verifikasi email.
 ## Struktur data
 
 Skema dan migrasi dimiliki `libscan-backend` (`libscan-backend/prisma`). Skema mengikuti
-`../documents/ERD.mmd`: `User`, `VerificationToken`, `Book`, `BookCopy`, `Loan`, `Fine`,
-`Reservation`.
+`../documents/erd/erd.mmd`: `User`, `VerificationToken`, `Book`, `BookCopy`, `Loan`, `Fine`,
+`Reservation`. Rancangan tabel SQLite lengkap ada di `../documents/be-library/design-tabel.md`.
 
-Objek database yang tidak bisa dideklarasikan di Prisma dibuat lewat migrasi SQL
-(`prisma/migrations/20261214112500_partial_indexes_and_code_sequence`):
+SQLite tidak punya sequence, jadi kode eksemplar `BK-NNNNNN` diisi aplikasi di dalam
+transaksi (lihat `libscan-backend/src/common/copy-code.ts`), bukan lewat objek database.
+Indeks unik parsial tetap dibuat lewat migrasi SQL
+(`prisma/migrations/20261229125554_partial_indexes`):
 
-- `book_copy_code_seq` + `next_book_copy_code()` untuk kode `BK-000123`
-- indeks unik parsial `loan_one_active_per_copy`
-- indeks unik parsial `reservation_one_active_per_user_book`
+- `loan_one_active_per_copy`
+- `reservation_one_active_per_user_book`
 
-Frontend tidak memakai Prisma sama sekali; data diambil lewat proxy ke API backend.
+Frontend tidak memakai Prisma sama sekali: semua data diambil lewat proxy ke API backend.

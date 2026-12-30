@@ -60,27 +60,27 @@ export function TrendChart({ data }: { data: Point[] }) {
               x2={width - padding.right}
               y1={y(tick)}
               y2={y(tick)}
-              stroke="#e7e0dc"
+              stroke="var(--color-line)"
               strokeWidth="1"
             />
             <text
               x={padding.left - 6}
               y={y(tick) + 3}
               textAnchor="end"
-              className="fill-[#6b5f63] text-[10px]"
+              className="fill-muted text-xs"
             >
               {tick}
             </text>
           </g>
         ))}
 
-        <path d={line("borrowed")} fill="none" stroke="#941033" strokeWidth="2" />
-        <path d={line("returned")} fill="none" stroke="#1d4ed8" strokeWidth="2" />
+        <path d={line("borrowed")} fill="none" stroke="var(--color-brand-700)" strokeWidth="2" />
+        <path d={line("returned")} fill="none" stroke="var(--color-info)" strokeWidth="2" />
 
         {data.map((point, index) => (
           <g key={point.date}>
-            <circle cx={x(index)} cy={y(point.borrowed)} r="2.5" fill="#941033" />
-            <circle cx={x(index)} cy={y(point.returned)} r="2.5" fill="#1d4ed8" />
+            <circle cx={x(index)} cy={y(point.borrowed)} r="2.5" fill="var(--color-brand-700)" />
+            <circle cx={x(index)} cy={y(point.returned)} r="2.5" fill="var(--color-info)" />
           </g>
         ))}
 
@@ -92,7 +92,7 @@ export function TrendChart({ data }: { data: Point[] }) {
               x={x(index)}
               y={height - 8}
               textAnchor="middle"
-              className="fill-[#6b5f63] text-[10px]"
+              className="fill-muted text-xs"
             >
               {shortDate(data[index].date)}
             </text>

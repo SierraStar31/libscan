@@ -8,6 +8,7 @@ import { buttonStyles } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Stat } from "@/components/ui/stat";
+import { Pagination } from "@/components/ui/pagination";
 import { TabLinks } from "@/components/ui/tabs";
 import { requireUser } from "@/lib/auth/guard";
 import { formatDate, formatRupiah } from "@/lib/format";
@@ -35,16 +36,24 @@ export default async function MyLoansPage({ searchParams }: PageProps<"/my-loans
   const params = await searchParams;
   const tab: Tab =
     params.tab === "history" || params.tab === "fines" ? params.tab : "active";
+  const historyPage = Math.max(1, Number(params.hpage) || 1);
+  const finesPage = Math.max(1, Number(params.fpage) || 1);
 
   const [loans, summary, history, fines, readyBanner] = await Promise.all([
-    getMyLoans(user.id),
-    getMyLoanSummary(user.id),
-    getMyLoanHistory(user.id),
-    getMyFines(user.id),
-    getReadyReservationBanner(user.id),
+    getMyLoans(),
+    getMyLoanSummary(),
+    getMyLoanHistory(),
+    getMyFines(),
+    getReadyReservationBanner(),
   ]);
 
   const dueSoon = loans.filter((loan) => !loan.overdue && loan.daysLeft <= 2);
+
+  const PAGE = 10;
+  const historyTotalPages = Math.max(1, Math.ceil(history.length / PAGE));
+  const finesTotalPages = Math.max(1, Math.ceil(fines.length / PAGE));
+  const pagedHistory = history.slice((historyPage - 1) * PAGE, historyPage * PAGE);
+  const pagedFines = fines.slice((finesPage - 1) * PAGE, finesPage * PAGE);
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6">
@@ -138,8 +147,8 @@ export default async function MyLoansPage({ searchParams }: PageProps<"/my-loans
                     bookId: loan.bookId,
                     title: loan.title,
                     author: loan.author,
-                    borrowedAt: loan.borrowedAt.toISOString(),
-                    dueDate: loan.dueDate.toISOString(),
+                    borrowedAt: loan.borrowedAt,
+                    dueDate: loan.dueDate,
                     daysLeft: loan.daysLeft,
                     overdue: loan.overdue,
                     estimatedFine: loan.estimatedFine,
@@ -170,7 +179,7 @@ export default async function MyLoansPage({ searchParams }: PageProps<"/my-loans
               <CardHeader title="Riwayat pinjaman" />
               <CardBody className="p-0">
                 <ul className="divide-y divide-line">
-                  {history.map((item) => (
+                  {pagedHistory.map((item) => (
                     <li
                       key={item.id}
                       className="flex flex-wrap items-start justify-between gap-2 px-5 py-3"
@@ -212,6 +221,14 @@ export default async function MyLoansPage({ searchParams }: PageProps<"/my-loans
                     </li>
                   ))}
                 </ul>
+                <Pagination
+                  page={historyPage}
+                  totalPages={historyTotalPages}
+                  makeHref={(next) =>
+                    `/my-loans?tab=history${next > 1 ? `&hpage=${next}` : ""}`
+                  }
+                  className="px-5 pb-4"
+                />
               </CardBody>
             </Card>
           )
@@ -231,7 +248,7 @@ export default async function MyLoansPage({ searchParams }: PageProps<"/my-loans
               />
               <CardBody className="p-0">
                 <ul className="divide-y divide-line">
-                  {fines.map((fine) => (
+                  {pagedFines.map((fine) => (
                     <li
                       key={fine.id}
                       className="flex flex-wrap items-start justify-between gap-2 px-5 py-3"
@@ -258,6 +275,14 @@ export default async function MyLoansPage({ searchParams }: PageProps<"/my-loans
                     </li>
                   ))}
                 </ul>
+                <Pagination
+                  page={finesPage}
+                  totalPages={finesTotalPages}
+                  makeHref={(next) =>
+                    `/my-loans?tab=fines${next > 1 ? `&fpage=${next}` : ""}`
+                  }
+                  className="px-5 pb-4"
+                />
               </CardBody>
             </Card>
           )

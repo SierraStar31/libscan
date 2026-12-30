@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { returnLoanAction, type ReturnState } from "@/lib/actions/admin";
+import { http, toApiError } from "@/lib/http";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icons";
@@ -9,6 +9,24 @@ import { Input } from "@/components/ui/input";
 import { useQrScanner } from "@/lib/use-qr-scanner";
 import { cn } from "@/lib/cn";
 import { formatDate, formatRupiah } from "@/lib/format";
+
+type ReturnResult = {
+  memberName: string;
+  memberNim: string | null;
+  title: string;
+  code: string;
+  dueDate: string;
+  returnedAt: string;
+  daysLate: number;
+  fine: number;
+  outcome: "late" | "reserved" | "available";
+  reservedFor: string | null;
+};
+
+type ReturnState = {
+  error?: string;
+  result?: ReturnResult;
+};
 
 type SessionEntry = {
   key: string;
@@ -35,24 +53,54 @@ export function ReturnFlow() {
 
     setPending(true);
     try {
-      const formData = new FormData();
-      formData.set("code", trimmed);
-      const next = await returnLoanAction({}, formData);
+      const response = await http.post<{
+        ok: true;
+        member: { name: string; nim: string | null };
+        title: string;
+        code: string;
+        borrowedAt: string;
+        dueDate: string;
+        returnedAt: string;
+        daysLate: number;
+        fine: number;
+        outcome: "late" | "reserved" | "available";
+        reservedFor: string | null;
+      }>("/loans/return", { code: trimmed });
+
+      const data = response.data;
+      const next: ReturnState = {
+        result: {
+          memberName: data.member.name,
+          memberNim: data.member.nim,
+          title: data.title,
+          code: data.code,
+          dueDate: data.dueDate,
+          returnedAt: data.returnedAt,
+          daysLate: data.daysLate,
+          fine: data.fine,
+          outcome: data.outcome,
+          reservedFor: data.reservedFor,
+        },
+      };
       setState(next);
 
-      if (next.result) {
-        const entry: SessionEntry = {
-          key: `${next.result.code}-${next.result.returnedAt}`,
-          title: next.result.title,
-          memberName: next.result.memberName,
-          fine: next.result.fine,
-        };
-        setSession((prev) =>
-          prev.some((item) => item.key === entry.key) ? prev : [entry, ...prev],
-        );
-      }
-    } catch {
-      setState({ error: "Status tidak pasti. Periksa daftar pinjaman sebelum mengulang." });
+      const entry: SessionEntry = {
+        key: `${next.result!.code}-${next.result!.returnedAt}`,
+        title: next.result!.title,
+        memberName: next.result!.memberName,
+        fine: next.result!.fine,
+      };
+      setSession((prev) =>
+        prev.some((item) => item.key === entry.key) ? prev : [entry, ...prev],
+      );
+    } catch (error) {
+      const apiError = toApiError(error);
+      setState({
+        error:
+          apiError.code === "NETWORK" || apiError.code === "TIMEOUT"
+            ? "Status tidak pasti. Periksa daftar pinjaman sebelum mengulang."
+            : apiError.message,
+      });
     } finally {
       setPending(false);
     }

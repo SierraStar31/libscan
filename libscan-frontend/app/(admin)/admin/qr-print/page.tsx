@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PrintButton } from "@/components/domain/print-button";
+import { MarkQrPrintedButton } from "@/components/domain/mark-qr-printed-button";
 import { Alert } from "@/components/ui/alert";
 import { buttonStyles } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
-import { markQrPrintedAction } from "@/lib/actions/books";
-import { backendPath } from "@/lib/api";
+import { backendPath, serverJson } from "@/lib/api";
 import { requireRole } from "@/lib/auth/guard";
-import { prisma } from "@/lib/db";
 
 export const instant = false;
 
@@ -35,32 +34,31 @@ export default async function QrPrintPage({
       ? [params.codes]
       : [];
 
-  const where =
-    mode === "manual" && codes.length > 0
-      ? { code: { in: codes } }
-      : mode === "title" && bookId
-        ? { bookId }
-        : { qrPrintedAt: null, ...(bookId ? { bookId } : {}) };
+  const query = new URLSearchParams();
+  query.set("mode", mode);
+  if (bookId) query.set("bookId", bookId);
+  if (mode === "manual" && codes.length > 0) query.set("codes", codes.join(","));
 
-  const [copies, books] = await Promise.all([
-    prisma.bookCopy.findMany({
-      where,
-      take: 100,
-      orderBy: { code: "asc" },
-      select: {
-        id: true,
-        code: true,
-        status: true,
-        qrPrintedAt: true,
-        book: { select: { title: true, author: true } },
-      },
-    }),
-    prisma.book.findMany({
-      where: { deletedAt: null },
-      orderBy: { title: "asc" },
-      select: { id: true, title: true },
-    }),
+  const [copiesResult, booksResult] = await Promise.all([
+    serverJson<
+      Array<{
+        id: string;
+        code: string;
+        status: string;
+        qrPrintedAt: string | null;
+        book: { title: string; author: string };
+      }>
+    >(`/api/admin/copies?${query.toString()}`),
+    serverJson<{ data: Array<{ id: string; title: string }> }>(
+      "/api/admin/books?limit=100",
+    ),
   ]);
+
+  const copies = copiesResult ?? [];
+  const books = (booksResult?.data ?? []).map((book) => ({
+    id: book.id,
+    title: book.title,
+  }));
 
   const pages = Math.max(1, Math.ceil(copies.length / PER_PAGE));
   const lostCopies = copies.filter((copy) => copy.status === "LOST");
@@ -153,7 +151,7 @@ export default async function QrPrintPage({
                     name="codes"
                     value={copy.code}
                     defaultChecked
-                    className="size-4 rounded-badge accent-brand-700"
+                    className="size-5 shrink-0 rounded-badge border-line accent-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2"
                   />
                   <span className="font-mono text-xs">{copy.code}</span>
                   <span className="truncate text-xs text-muted">
@@ -188,18 +186,7 @@ export default async function QrPrintPage({
 
         <div className="flex flex-wrap items-center gap-2">
           <PrintButton />
-          <form action={markQrPrintedAction}>
-            {copies.map((copy) => (
-              <input key={copy.id} type="hidden" name="codes" value={copy.code} />
-            ))}
-            <button
-              type="submit"
-              className={buttonStyles("secondary", "md")}
-              disabled={copies.length === 0}
-            >
-              Tandai sudah dicetak
-            </button>
-          </form>
+          <MarkQrPrintedButton codes={copies.map((copy) => copy.code)} />
           <p className="text-xs text-muted">
             Cetak dengan skala 100% (jangan &apos;sesuaikan ke halaman&apos;) agar
             ukuran QR tepat.
@@ -246,10 +233,10 @@ export default async function QrPrintPage({
                         height={88}
                         style={{ width: "22mm", height: "22mm" }}
                       />
-                      <p className="mt-0.5 font-mono text-[9px] leading-tight text-ink">
+                      <p className="mt-0.5 font-mono text-xs leading-tight text-ink">
                         {copy.code}
                       </p>
-                      <p className="line-clamp-1 text-center text-[8px] leading-tight text-muted">
+                      <p className="line-clamp-1 text-center text-xs leading-tight text-muted">
                         {copy.book.title}
                       </p>
                     </div>

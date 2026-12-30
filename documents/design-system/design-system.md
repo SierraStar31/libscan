@@ -87,7 +87,7 @@ Aturan: **tidak** memakai warna status untuk dekorasi. Warna status hanya menand
 | `--radius-card` | `12px` | Kartu, dialog, panel |
 
 - Skala jarak memakai utilitas Tailwind (`gap-2`/`gap-3`/`gap-4`, `p-4`/`p-6`, dsb.).
-- Ukuran tombol minimal **44 px** tinggi (`h-11` / `h-12`) agar nyaman disentuh di HP.
+- Ukuran tombol minimal **44 px** tinggi (`h-11` / `h-12`) agar nyaman disentuh di HP. Berlaku untuk semua kontrol interaktif di seluruh aplikasi, bukan hanya halaman `/scan`; kotak centang memakai baris label setinggi 44 px sebagai area tekan.
 
 ---
 

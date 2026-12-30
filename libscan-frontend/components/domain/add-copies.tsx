@@ -1,20 +1,48 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
-import { addCopiesAction, type CopiesState } from "@/lib/actions/books";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "next/navigation";
+import { addCopiesSchema, type AddCopiesValues } from "@/lib/schemas/book";
+import { http, toApiError } from "@/lib/http";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 
 export function AddCopiesButton({ bookId }: { bookId: string }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [count, setCount] = useState("1");
-  const [state, formAction, pending] = useActionState<CopiesState, FormData>(
-    addCopiesAction,
-    {},
-  );
+  const [formError, setFormError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm<AddCopiesValues>({
+    resolver: zodResolver(addCopiesSchema),
+    defaultValues: { count: "1" },
+  });
+
+  const onSubmit = handleSubmit(async (values) => {
+    setFormError(null);
+    setSuccess(null);
+    try {
+      const response = await http.post<{ created: number }>(
+        `/admin/books/${bookId}/copies`,
+        { count: Number(values.count) },
+      );
+      setSuccess(`${response.data.created} eksemplar ditambahkan`);
+      reset({ count: "1" });
+      router.refresh();
+    } catch (error) {
+      setFormError(toApiError(error).message);
+    }
+  });
 
   return (
     <>
@@ -30,37 +58,43 @@ export function AddCopiesButton({ bookId }: { bookId: string }) {
             <Button variant="secondary" onClick={() => setOpen(false)}>
               Tutup
             </Button>
-            <form action={formAction}>
-              <input type="hidden" name="bookId" value={bookId} />
-              <Button type="submit" disabled={pending}>
-                {pending ? "Menambahkan..." : "Tambah"}
-              </Button>
-            </form>
+            <Button
+              type="submit"
+              form="add-copies-form"
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? "Menambahkan..." : "Tambah"}
+            </Button>
           </>
         }
       >
-        <div className="space-y-3">
+        <form id="add-copies-form" onSubmit={onSubmit} className="space-y-3" noValidate>
           <div>
             <label htmlFor="copy-count" className="text-sm font-medium text-ink">
               Jumlah eksemplar
             </label>
             <Input
               id="copy-count"
-              name="count"
               type="number"
               min={1}
               max={50}
-              value={count}
-              onChange={(event) => setCount(event.target.value)}
+              aria-invalid={errors.count ? true : undefined}
               className="mt-1.5"
+              {...register("count")}
             />
-            <p className="mt-1 text-xs text-muted">Antara 1 sampai 50.</p>
+            {errors.count ? (
+              <p className="mt-1 text-xs font-medium text-danger">
+                {errors.count.message}
+              </p>
+            ) : (
+              <p className="mt-1 text-xs text-muted">Antara 1 sampai 50.</p>
+            )}
           </div>
 
-          {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
-          {state.success ? (
+          {formError ? <Alert tone="danger">{formError}</Alert> : null}
+          {success ? (
             <Alert tone="success">
-              {state.success}.{" "}
+              {success}.{" "}
               <Link
                 href={`/admin/qr-print?mode=unprinted&bookId=${bookId}`}
                 className="font-medium underline"
@@ -69,7 +103,7 @@ export function AddCopiesButton({ bookId }: { bookId: string }) {
               </Link>
             </Alert>
           ) : null}
-        </div>
+        </form>
       </Dialog>
     </>
   );

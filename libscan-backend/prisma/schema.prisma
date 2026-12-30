@@ -7,7 +7,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "sqlite"
 }
 
 enum Role {
@@ -54,7 +54,7 @@ enum ReservationStatus {
 }
 
 model User {
-  id                String              @id @default(uuid()) @db.Uuid
+  id                String              @id @default(uuid())
   nim               String?             @unique
   email             String              @unique
   name              String
@@ -78,8 +78,8 @@ model User {
 }
 
 model VerificationToken {
-  id        String    @id @default(uuid()) @db.Uuid
-  userId    String    @db.Uuid
+  id        String    @id @default(uuid())
+  userId    String   
   type      TokenType
   tokenHash String    @unique
   expiresAt DateTime
@@ -93,7 +93,7 @@ model VerificationToken {
 }
 
 model Book {
-  id        String    @id @default(uuid()) @db.Uuid
+  id        String    @id @default(uuid())
   title     String
   author    String
   category  String
@@ -113,9 +113,9 @@ model Book {
 }
 
 model BookCopy {
-  id          String     @id @default(uuid()) @db.Uuid
-  bookId      String     @db.Uuid
-  code        String     @unique @default(dbgenerated("next_book_copy_code()"))
+  id          String     @id @default(uuid())
+  bookId      String    
+  code        String     @unique
   status      CopyStatus @default(AVAILABLE)
   qrPrintedAt DateTime?
   createdAt   DateTime   @default(now())
@@ -129,17 +129,17 @@ model BookCopy {
 }
 
 model Loan {
-  id           String     @id @default(uuid()) @db.Uuid
-  userId       String     @db.Uuid
-  copyId       String     @db.Uuid
+  id           String     @id @default(uuid())
+  userId       String    
+  copyId       String    
   borrowedAt   DateTime   @default(now())
   dueDate      DateTime
   returnedAt   DateTime?
   renewCount   Int        @default(0)
   status       LoanStatus @default(ACTIVE)
-  returnedById String?    @db.Uuid
+  returnedById String?   
   lostAt       DateTime?
-  lostById     String?    @db.Uuid
+  lostById     String?   
   lostNote     String?
 
   user        User     @relation("LoanMember", fields: [userId], references: [id])
@@ -155,13 +155,13 @@ model Loan {
 }
 
 model Fine {
-  id        String    @id @default(uuid()) @db.Uuid
-  loanId    String    @unique @db.Uuid
+  id        String    @id @default(uuid())
+  loanId    String    @unique
   type      FineType
   amount    Int
   paid      Boolean   @default(false)
   paidAt    DateTime?
-  paidById  String?   @db.Uuid
+  paidById  String?  
   note      String?
   createdAt DateTime  @default(now())
 
@@ -173,10 +173,10 @@ model Fine {
 }
 
 model Reservation {
-  id          String            @id @default(uuid()) @db.Uuid
-  userId      String            @db.Uuid
-  bookId      String            @db.Uuid
-  copyId      String?           @db.Uuid
+  id          String            @id @default(uuid())
+  userId      String           
+  bookId      String           
+  copyId      String?          
   status      ReservationStatus @default(WAITING)
   createdAt   DateTime          @default(now())
   readyAt     DateTime?

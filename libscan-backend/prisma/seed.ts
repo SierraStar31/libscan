@@ -1,15 +1,16 @@
 import "dotenv/config";
 import bcrypt from "bcryptjs";
-import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 import { PrismaClient } from "../src/generated/prisma/client";
+import { formatCopyCode } from "../src/common/copy-code";
 
-const connectionString = process.env.DATABASE_URL;
+const url = process.env.DATABASE_URL;
 
-if (!connectionString) {
-  throw new Error("DATABASE_URL belum diatur. Jalankan docker compose up -d lalu periksa .env.");
+if (!url) {
+  throw new Error('DATABASE_URL belum diatur. Isi .env dengan DATABASE_URL="file:../documents/be-library/dev.db".');
 }
 
-const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+const prisma = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url }) });
 
 const DAY = 24 * 60 * 60 * 1000;
 const now = new Date();
@@ -130,6 +131,7 @@ async function main() {
 
   console.log("Membuat koleksi buku...");
   const books: Record<string, { id: string; price: number; copyIds: string[] }> = {};
+  let copyCounter = 0;
   for (const book of BOOKS) {
     const created = await prisma.book.create({
       data: {
@@ -140,7 +142,9 @@ async function main() {
         price: book.price,
         createdAt: daysAgo(90),
         copies: {
-          create: Array.from({ length: book.copies }, () => ({})),
+          create: Array.from({ length: book.copies }, () => ({
+            code: formatCopyCode(++copyCounter),
+          })),
         },
       },
       include: { copies: true },

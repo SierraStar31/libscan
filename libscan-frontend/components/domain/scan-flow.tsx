@@ -1,17 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useCallback, useState } from "react";
-import { borrowAction, previewCopyAction, type BorrowState } from "@/lib/actions/loans";
+import { useCallback, useState } from "react";
 import { isValidCopyCode } from "@/lib/copy-code";
+import { http, toApiError } from "@/lib/http";
 import { CalendarLink } from "@/components/domain/calendar-link";
 import { Alert } from "@/components/ui/alert";
+import { copyStatus } from "@/lib/copy-status";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { useQrScanner } from "@/lib/use-qr-scanner";
-import { cn } from "@/lib/cn";
 import { formatLongDate } from "@/lib/format";
 
 type Preview = {
@@ -25,11 +25,13 @@ type Preview = {
   quota: { active: number; max: number };
 };
 
-const statusLabels: Record<string, string> = {
-  AVAILABLE: "Tersedia",
-  BORROWED: "Sedang dipinjam",
-  RESERVED: "Ditahan untuk antrean",
-  LOST: "Tercatat hilang",
+type Borrowed = {
+  id: string;
+  title: string;
+  code: string;
+  borrowedAt: string;
+  dueDate: string;
+  quota: { active: number; max: number };
 };
 
 const blockedLabels: Record<string, string> = {
@@ -39,8 +41,17 @@ const blockedLabels: Record<string, string> = {
   BORROWED_BY_YOU: "Buku ini sedang kamu pinjam",
   HAS_UNPAID_FINE: "Masih ada denda belum lunas. Bayar denda ke petugas.",
   HAS_OVERDUE_LOAN: "Ada pinjaman yang lewat jatuh tempo. Kembalikan dulu.",
-  LOAN_LIMIT_REACHED: "Batas 3 pinjaman aktif sudah tercapai",
+  LOAN_LIMIT_REACHED: "Batas pinjaman aktif sudah tercapai",
   ALREADY_BORROWING_TITLE: "Kamu sedang meminjam judul yang sama",
+};
+
+const suggestionByCode: Record<string, string | null> = {
+  COPY_NOT_AVAILABLE: "reserve",
+  BORROWED_BY_YOU: "my-loans",
+  HAS_UNPAID_FINE: "pay-fine",
+  HAS_OVERDUE_LOAN: "my-loans",
+  LOAN_LIMIT_REACHED: "my-loans",
+  ALREADY_BORROWING_TITLE: "my-loans",
 };
 
 export function ScanFlow() {
@@ -48,14 +59,15 @@ export function ScanFlow() {
   const [scanError, setScanError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [manual, setManual] = useState("");
-  const [borrowState, borrowFormAction, borrowPending] = useActionState<
-    BorrowState,
-    FormData
-  >(borrowAction, {});
+  const [borrowing, setBorrowing] = useState(false);
+  const [borrowError, setBorrowError] = useState<string | null>(null);
+  const [borrowSuggestion, setBorrowSuggestion] = useState<string | null>(null);
+  const [borrowed, setBorrowed] = useState<Borrowed | null>(null);
 
   const checkCode = useCallback(async (rawCode: string) => {
     const code = rawCode.trim().toUpperCase();
     setScanError(null);
+    setBorrowError(null);
 
     if (!isValidCopyCode(code)) {
       setScanError("QR ini bukan kode buku perpustakaan");
@@ -64,81 +76,111 @@ export function ScanFlow() {
 
     setChecking(true);
     try {
-      const result = await previewCopyAction(code);
-      if (!result.ok) {
+      const response = await http.get<
+        | { found: false; reason?: string }
+        | {
+            found: true;
+            copy: { code: string; status: string; title: string; author: string; bookId: string };
+            canBorrow: boolean;
+            blockedReason: string | null;
+            quota: { active: number; max: number };
+          }
+      >(`/copies/${code}`);
+
+      const result = response.data;
+      if (!result.found) {
         setScanError(
-          result.invalid
-            ? "QR ini bukan kode buku perpustakaan"
-            : result.error ?? "Buku tidak ditemukan",
+          result.reason === "LOGIN_REQUIRED"
+            ? "Masuk dulu untuk meminjam buku"
+            : "Buku tidak ditemukan",
         );
         return;
       }
+
       setPreview({
-        code: result.preview.copy.code,
-        status: result.preview.copy.status,
-        title: result.preview.copy.title,
-        author: result.preview.copy.author,
-        bookId: result.preview.copy.bookId,
-        canBorrow: result.preview.canBorrow,
-        blockedReason: result.preview.blockedReason,
-        quota: result.preview.quota,
+        code: result.copy.code,
+        status: result.copy.status,
+        title: result.copy.title,
+        author: result.copy.author,
+        bookId: result.copy.bookId,
+        canBorrow: result.canBorrow,
+        blockedReason: result.blockedReason,
+        quota: result.quota,
       });
-    } catch {
+    } catch (error) {
       setScanError(
-        "Status tidak pasti. Periksa halaman Pinjaman Saya sebelum mencoba lagi.",
+        toApiError(error).code === "UNAUTHORIZED"
+          ? "Masuk dulu untuk meminjam buku"
+          : "Status tidak pasti. Periksa halaman Pinjaman Saya sebelum mencoba lagi.",
       );
     } finally {
       setChecking(false);
     }
   }, []);
 
+  const borrow = useCallback(async (code: string) => {
+    setBorrowing(true);
+    setBorrowError(null);
+    setBorrowSuggestion(null);
+    try {
+      const response = await http.post<{
+        ok: true;
+        loan: { id: string; title: string; code: string; borrowedAt: string; dueDate: string };
+        quota: { active: number; max: number };
+      }>("/loans/borrow", { code });
+
+      setBorrowed({ ...response.data.loan, quota: response.data.quota });
+    } catch (error) {
+      const apiError = toApiError(error);
+      setBorrowError(apiError.message);
+      setBorrowSuggestion(suggestionByCode[apiError.code] ?? null);
+    } finally {
+      setBorrowing(false);
+    }
+  }, []);
+
   const { videoRef, canvasRef, status: camera } = useQrScanner((code) => {
     void checkCode(code);
-  }, !preview && !borrowState.loan);
+  }, !preview && !borrowed);
 
-  if (borrowState.loan) {
-    const loan = borrowState.loan;
+  if (borrowed) {
     return (
       <div className="mx-auto w-full max-w-md px-4 py-8">
         <div className="rounded-card border border-line bg-paper p-1.5">
-          <div className="rounded-[10px] border border-brand-700/25 px-5 py-6">
-            <p className="text-xs font-medium text-muted">
-              Bukti peminjaman
-            </p>
+          <div className="rounded-field border border-brand-700/25 px-5 py-6">
+            <p className="text-xs font-medium text-muted">Bukti peminjaman</p>
             <h1 className="mt-2 text-xl font-semibold leading-snug text-ink">
-              {loan.title}
+              {borrowed.title}
             </h1>
-            <p className="mt-1 font-mono text-sm text-muted">{loan.code}</p>
+            <p className="mt-1 font-mono text-sm text-muted">{borrowed.code}</p>
 
             <dl className="mt-5 space-y-2 border-t border-dashed border-line pt-4 text-sm">
               <div className="flex justify-between gap-3">
                 <dt className="text-muted">Tanggal pinjam</dt>
-                <dd className="text-ink">{formatLongDate(loan.borrowedAt)}</dd>
+                <dd className="text-ink">{formatLongDate(borrowed.borrowedAt)}</dd>
               </div>
               <div className="flex justify-between gap-3">
                 <dt className="text-muted">Jatuh tempo</dt>
                 <dd className="font-semibold text-brand-700">
-                  {formatLongDate(loan.dueDate)}
+                  {formatLongDate(borrowed.dueDate)}
                 </dd>
               </div>
-              {borrowState.quota ? (
-                <div className="flex justify-between gap-3">
-                  <dt className="text-muted">Kuota pinjaman</dt>
-                  <dd className="text-ink">
-                    {borrowState.quota.active} dari {borrowState.quota.max} buku
-                  </dd>
-                </div>
-              ) : null}
+              <div className="flex justify-between gap-3">
+                <dt className="text-muted">Kuota pinjaman</dt>
+                <dd className="text-ink">
+                  {borrowed.quota.active} dari {borrowed.quota.max} buku
+                </dd>
+              </div>
             </dl>
           </div>
         </div>
 
         <div className="mt-4 grid gap-2">
           <CalendarLink
-            loanId={loan.id}
-            title={loan.title}
-            code={loan.code}
-            dueDate={loan.dueDate}
+            loanId={borrowed.id}
+            title={borrowed.title}
+            code={borrowed.code}
+            dueDate={borrowed.dueDate}
             size="md"
           />
           <Link href="/my-loans" className={buttonStyles("secondary", "md")}>
@@ -154,27 +196,24 @@ export function ScanFlow() {
     <div className="mx-auto w-full max-w-md px-4 py-6">
       <h1 className="font-serif text-2xl tracking-tight text-ink">Pindai buku</h1>
       <p className="mt-1 text-sm text-muted">
-        Arahkan kamera ke QR di sampul atau punggung buku.
+        Arahkan kamera ke QR di sampul dalam buku, atau ketik kodenya.
       </p>
 
       <div className="mt-4 overflow-hidden rounded-card border border-line bg-ink">
-        <div className="relative aspect-[4/3] w-full">
+        <div className="relative aspect-square w-full">
           <video
             ref={videoRef}
+            className="absolute inset-0 h-full w-full object-cover"
             muted
             playsInline
-            className={cn(
-              "size-full object-cover",
-              camera === "active" ? "opacity-100" : "opacity-0",
-            )}
           />
           <canvas ref={canvasRef} className="hidden" />
-
           {camera === "active" ? (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
               <div className="size-2/3 rounded-field border-2 border-white/80" />
             </div>
-          ) : (
+          ) : null}
+          {camera !== "active" ? (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-sm">
               {camera === "starting" ? (
                 <p className="text-white/85">Meminta izin kamera...</p>
@@ -200,7 +239,7 @@ export function ScanFlow() {
                 </>
               ) : null}
             </div>
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -248,7 +287,7 @@ export function ScanFlow() {
             <p className="text-sm text-ink-soft">
               Status eksemplar:{" "}
               <span className="font-medium text-ink">
-                {statusLabels[preview.status] ?? preview.status}
+                {copyStatus[preview.status]?.label ?? preview.status}
               </span>
             </p>
 
@@ -256,17 +295,15 @@ export function ScanFlow() {
               Kamu meminjam {preview.quota.active} dari {preview.quota.max} buku
             </p>
 
-            <form action={borrowFormAction}>
-              <input type="hidden" name="code" value={preview.code} />
-              <Button
-                type="submit"
-                size="lg"
-                className="w-full"
-                disabled={!preview.canBorrow || borrowPending}
-              >
-                {borrowPending ? "Memproses..." : "Pinjam"}
-              </Button>
-            </form>
+            <Button
+              type="button"
+              onClick={() => void borrow(preview.code)}
+              size="lg"
+              className="w-full"
+              disabled={!preview.canBorrow || borrowing}
+            >
+              {borrowing ? "Memproses..." : "Pinjam"}
+            </Button>
 
             {!preview.canBorrow && preview.blockedReason ? (
               <p className="text-sm text-danger">
@@ -274,11 +311,11 @@ export function ScanFlow() {
               </p>
             ) : null}
 
-            {borrowState.error ? (
+            {borrowError ? (
               <div className="space-y-2">
-                <Alert tone="danger">{borrowState.error}</Alert>
+                <Alert tone="danger">{borrowError}</Alert>
                 <div className="flex flex-wrap gap-2">
-                  {borrowState.suggestion === "reserve" ? (
+                  {borrowSuggestion === "reserve" ? (
                     <Link
                       href={`/books/${preview.bookId}`}
                       className={buttonStyles("secondary", "sm")}
@@ -286,12 +323,12 @@ export function ScanFlow() {
                       Reservasi buku ini
                     </Link>
                   ) : null}
-                  {borrowState.suggestion === "my-loans" ? (
+                  {borrowSuggestion === "my-loans" ? (
                     <Link href="/my-loans" className={buttonStyles("secondary", "sm")}>
                       Pinjaman Saya
                     </Link>
                   ) : null}
-                  {borrowState.suggestion === "pay-fine" ? (
+                  {borrowSuggestion === "pay-fine" ? (
                     <p className="text-xs text-muted">
                       Bayar denda ke petugas perpustakaan, lalu coba lagi.
                     </p>

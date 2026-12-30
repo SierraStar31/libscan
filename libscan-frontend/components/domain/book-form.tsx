@@ -1,18 +1,18 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
-import {
-  createBookAction,
-  updateBookAction,
-  type BookFormState,
-} from "@/lib/actions/books";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "next/navigation";
+import { bookSchema, type BookValues } from "@/lib/schemas/book";
+import { http, toApiError } from "@/lib/http";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { describedBy, Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { formatRupiah } from "@/lib/format";
 
-type BookValues = {
+type BookDefaults = {
   id?: string;
   title?: string;
   author?: string;
@@ -27,67 +27,97 @@ export function BookForm({
   categories,
 }: {
   mode: "create" | "edit";
-  book?: BookValues;
+  book?: BookDefaults;
   categories: string[];
 }) {
-  const action = mode === "create" ? createBookAction : updateBookAction;
-  const [state, formAction, pending] = useActionState<BookFormState, FormData>(
-    action,
-    {},
-  );
-  const [price, setPrice] = useState(book?.price ? String(book.price) : "");
-  const [confirmDuplicate, setConfirmDuplicate] = useState(false);
-  const formRef = useRef<HTMLFormElement>(null);
+  const router = useRouter();
+  const [formError, setFormError] = useState<string | null>(null);
+  const [duplicate, setDuplicate] = useState(false);
 
-  const priceNumber = Number(price.replace(/\D/g, ""));
+  const {
+    register,
+    handleSubmit,
+    watch,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<BookValues>({
+    resolver: zodResolver(bookSchema),
+    defaultValues: {
+      title: book?.title ?? "",
+      author: book?.author ?? "",
+      category: book?.category ?? "",
+      price: book?.price ? String(book.price) : "",
+      isbn: book?.isbn ?? "",
+    },
+  });
+
+  const priceNumber = Number(String(watch("price") ?? "").replace(/\D/g, "")) || 0;
+
+  async function save(values: BookValues, confirmDuplicate: boolean) {
+    setFormError(null);
+    try {
+      const payload = {
+        ...values,
+        price: Number(values.price),
+        confirmDuplicate: confirmDuplicate ? "true" : "false",
+      };
+      const response =
+        mode === "create"
+          ? await http.post<{ id: string }>("/admin/books", payload)
+          : await http.patch<{ id: string }>(`/admin/books/${book?.id}`, payload);
+
+      const id = mode === "create" ? response.data.id : book?.id;
+      router.push(`/admin/books/${id}`);
+      router.refresh();
+    } catch (error) {
+      const apiError = toApiError(error);
+      if (apiError.errors) {
+        for (const [field, message] of Object.entries(apiError.errors)) {
+          if (field === "title" || field === "author" || field === "category" || field === "price" || field === "isbn") {
+            setError(field, { message });
+          }
+        }
+        if (apiError.errors.confirmDuplicate) {
+          setDuplicate(true);
+        }
+      }
+      setFormError(apiError.message);
+    }
+  }
+
+  const onSubmit = handleSubmit(async (values) => {
+    await save(values, duplicate);
+  });
 
   return (
-    <form ref={formRef} action={formAction} className="space-y-4">
-      {book?.id ? <input type="hidden" name="bookId" value={book.id} /> : null}
-      <input
-        type="hidden"
-        name="confirmDuplicate"
-        value={confirmDuplicate ? "true" : "false"}
-      />
-
-      {state.error ? (
-        <Alert tone="warning" title={state.error}>
-          {state.fieldErrors?.confirmDuplicate ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setConfirmDuplicate(true);
-                requestAnimationFrame(() => formRef.current?.requestSubmit());
-              }}
-            >
+    <form onSubmit={onSubmit} className="space-y-4" noValidate>
+      {formError ? (
+        <Alert tone="warning" title={formError}>
+          {duplicate ? (
+            <Button variant="secondary" size="sm" onClick={() => setDuplicate(true)}>
               Tetap simpan
             </Button>
           ) : null}
         </Alert>
       ) : null}
 
-      <Field id="title" label="Judul" error={state.fieldErrors?.title}>
+      <Field id="title" label="Judul" error={errors.title?.message}>
         <Input
           id="title"
-          name="title"
-          defaultValue={book?.title}
           maxLength={200}
-          aria-invalid={state.fieldErrors?.title ? true : undefined}
-          aria-describedby={describedBy("title", undefined, state.fieldErrors?.title)}
-          required
+          aria-invalid={errors.title ? true : undefined}
+          aria-describedby={describedBy("title", undefined, errors.title?.message)}
+          {...register("title")}
         />
       </Field>
 
-      <Field id="author" label="Penulis" error={state.fieldErrors?.author}>
+      <Field id="author" label="Penulis" error={errors.author?.message}>
         <Input
           id="author"
-          name="author"
-          defaultValue={book?.author}
           maxLength={150}
-          aria-invalid={state.fieldErrors?.author ? true : undefined}
-          aria-describedby={describedBy("author", undefined, state.fieldErrors?.author)}
-          required
+          aria-invalid={errors.author ? true : undefined}
+          aria-describedby={describedBy("author", undefined, errors.author?.message)}
+          {...register("author")}
         />
       </Field>
 
@@ -95,21 +125,19 @@ export function BookForm({
         id="category"
         label="Kategori"
         hint="Pilih yang sudah ada atau ketik kategori baru"
-        error={state.fieldErrors?.category}
+        error={errors.category?.message}
       >
         <Input
           id="category"
-          name="category"
-          defaultValue={book?.category}
           list="category-options"
           maxLength={60}
-          aria-invalid={state.fieldErrors?.category ? true : undefined}
+          aria-invalid={errors.category ? true : undefined}
           aria-describedby={describedBy(
             "category",
             "Pilih yang sudah ada atau ketik kategori baru",
-            state.fieldErrors?.category,
+            errors.category?.message,
           )}
-          required
+          {...register("category")}
         />
         <datalist id="category-options">
           {categories.map((category) => (
@@ -126,18 +154,15 @@ export function BookForm({
             ? `Dipakai sebagai denda buku hilang: ${formatRupiah(priceNumber)}`
             : "Dipakai sebagai denda buku hilang"
         }
-        error={state.fieldErrors?.price}
+        error={errors.price?.message}
       >
         <Input
           id="price"
-          name="price"
-          value={price}
           inputMode="numeric"
-          onChange={(event) => setPrice(event.target.value.replace(/\D/g, ""))}
           placeholder="85000"
-          aria-invalid={state.fieldErrors?.price ? true : undefined}
-          aria-describedby={describedBy("price", "hint", state.fieldErrors?.price)}
-          required
+          aria-invalid={errors.price ? true : undefined}
+          aria-describedby={describedBy("price", "hint", errors.price?.message)}
+          {...register("price")}
         />
       </Field>
 
@@ -145,20 +170,23 @@ export function BookForm({
         id="isbn"
         label="ISBN (opsional)"
         hint="10 atau 13 digit, tanda hubung diabaikan"
-        error={state.fieldErrors?.isbn}
+        error={errors.isbn?.message}
       >
         <Input
           id="isbn"
-          name="isbn"
-          defaultValue={book?.isbn ?? ""}
           placeholder="978-602-0000-00-0"
-          aria-invalid={state.fieldErrors?.isbn ? true : undefined}
-          aria-describedby={describedBy("isbn", "hint", state.fieldErrors?.isbn)}
+          aria-invalid={errors.isbn ? true : undefined}
+          aria-describedby={describedBy("isbn", "hint", errors.isbn?.message)}
+          {...register("isbn")}
         />
       </Field>
 
-      <Button type="submit" disabled={pending}>
-        {pending ? "Menyimpan..." : mode === "create" ? "Simpan judul" : "Simpan perubahan"}
+      <Button type="submit" disabled={isSubmitting}>
+        {isSubmitting
+          ? "Menyimpan..."
+          : mode === "create"
+            ? "Simpan judul"
+            : "Simpan perubahan"}
       </Button>
     </form>
   );

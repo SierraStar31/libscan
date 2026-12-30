@@ -1,29 +1,60 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { http, toApiError } from "@/lib/http";
+import { Alert } from "@/components/ui/alert";
 import { Button, type ButtonVariant } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 
+type HttpMethod = "post" | "patch" | "delete";
+
 export function ConfirmForm({
-  action,
-  fields,
+  method,
+  path,
+  body,
   triggerLabel,
   title,
   description,
   confirmLabel = "Konfirmasi",
   variant = "danger",
   size = "sm",
+  successMessage,
+  redirectTo,
 }: {
-  action: (formData: FormData) => void | Promise<void>;
-  fields: Record<string, string>;
+  method: HttpMethod;
+  path: string;
+  body?: Record<string, string>;
   triggerLabel: string;
   title: string;
   description: string;
   confirmLabel?: string;
   variant?: ButtonVariant;
   size?: "sm" | "md";
+  successMessage?: string;
+  redirectTo?: string;
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit() {
+    setPending(true);
+    setError(null);
+    try {
+      await http.request({ method, url: path, data: body });
+      setOpen(false);
+      if (redirectTo) {
+        router.push(redirectTo);
+      }
+      router.refresh();
+    } catch (err) {
+      setError(toApiError(err).message);
+    } finally {
+      setPending(false);
+    }
+  }
 
   return (
     <>
@@ -41,20 +72,26 @@ export function ConfirmForm({
             <Button variant="secondary" onClick={() => setOpen(false)}>
               Batal
             </Button>
-            <form action={action}>
-              {Object.entries(fields).map(([name, value]) => (
-                <input key={name} type="hidden" name={name} value={value} />
-              ))}
-              <Button type="submit" variant={variant}>
-                {confirmLabel}
-              </Button>
-            </form>
+            <Button
+              type="button"
+              variant={variant}
+              disabled={pending}
+              onClick={() => void submit()}
+            >
+              {pending ? "Memproses..." : confirmLabel}
+            </Button>
           </>
         }
       >
-        <p className="text-sm text-muted">
-          Pastikan data sudah benar. Tindakan ini langsung diterapkan.
-        </p>
+        <div className="space-y-2">
+          <p className="text-sm text-muted">
+            Pastikan data sudah benar. Tindakan ini langsung diterapkan.
+          </p>
+          {error ? <Alert tone="danger">{error}</Alert> : null}
+          {successMessage ? (
+            <p className="text-sm text-success">{successMessage}</p>
+          ) : null}
+        </div>
       </Dialog>
     </>
   );

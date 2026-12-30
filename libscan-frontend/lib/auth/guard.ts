@@ -1,8 +1,10 @@
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/db";
-import { getSessionCookie, isSessionStale, readSession } from "./session";
+import { backendFetch } from "@/lib/api";
+import { getSessionCookie } from "./session";
+import { homeForRole, type SessionRole } from "./roles";
 
-export type SessionRole = "MEMBER" | "STAFF" | "ADMIN";
+export { homeForRole };
+export type { SessionRole };
 
 export type SessionUser = {
   id: string;
@@ -11,34 +13,23 @@ export type SessionUser = {
   role: SessionRole;
 };
 
+/**
+ * Baca user sesi dari backend (`GET /api/auth/me`). Backend yang memeriksa
+ * token, status ACTIVE, dan `passwordChangedAt` — frontend tidak lagi
+ * menyentuh database.
+ */
 export async function getSessionUser(): Promise<SessionUser | null> {
   const token = await getSessionCookie();
   if (!token) return null;
 
-  const session = await readSession(token);
-  if (!session) return null;
-
-  const user = await prisma.user.findUnique({
-    where: { id: session.sub },
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      role: true,
-      status: true,
-      passwordChangedAt: true,
-    },
-  });
-
-  if (!user || user.status !== "ACTIVE") return null;
-  if (isSessionStale(session.iat, user.passwordChangedAt)) return null;
-
-  return {
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    role: user.role,
-  };
+  try {
+    const response = await backendFetch("/api/auth/me", { token });
+    if (!response.ok) return null;
+    const user = (await response.json()) as SessionUser;
+    return user;
+  } catch {
+    return null;
+  }
 }
 
 export async function requireUser(nextPath?: string): Promise<SessionUser> {
@@ -58,8 +49,4 @@ export async function requireRole(
     redirect("/akses-ditolak");
   }
   return user;
-}
-
-export function homeForRole(role: SessionRole) {
-  return role === "MEMBER" ? "/books" : "/admin/dashboard";
 }

@@ -13,21 +13,15 @@ import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { Select } from "@/components/ui/select";
 import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
-import { setStatusAction } from "@/lib/actions/users";
 import { requireRole } from "@/lib/auth/guard";
-import { prisma } from "@/lib/db";
+import { roleLabels } from "@/lib/auth/roles";
+import { listAdminUsers } from "@/lib/queries/admin";
 import { formatDate } from "@/lib/format";
 
 export const instant = false;
 
 export const metadata: Metadata = {
   title: "Kelola akun",
-};
-
-const roleLabels: Record<string, string> = {
-  MEMBER: "Anggota",
-  STAFF: "Petugas",
-  ADMIN: "Admin",
 };
 
 const statusBadges: Record<
@@ -56,41 +50,10 @@ export default async function AdminUsersPage({
   const page = Math.max(1, Number(params.page) || 1);
   const limit = 20;
 
-  const where = {
-    ...(role ? { role: role as "MEMBER" | "STAFF" | "ADMIN" } : {}),
-    ...(status ? { status: status as "ACTIVE" | "PENDING" | "INACTIVE" } : {}),
-    ...(q
-      ? {
-          OR: [
-            { nim: { startsWith: q } },
-            { name: { contains: q, mode: "insensitive" as const } },
-            { email: { contains: q, mode: "insensitive" as const } },
-          ],
-        }
-      : {}),
-  };
-
-  const [users, total, activeAdminCount] = await Promise.all([
-    prisma.user.findMany({
-      where,
-      orderBy: [{ role: "asc" }, { name: "asc" }],
-      skip: (page - 1) * limit,
-      take: limit,
-      select: {
-        id: true,
-        name: true,
-        nim: true,
-        email: true,
-        role: true,
-        status: true,
-        createdAt: true,
-      },
-    }),
-    prisma.user.count({ where }),
-    prisma.user.count({ where: { role: "ADMIN", status: "ACTIVE" } }),
-  ]);
-
-  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const result = await listAdminUsers({ q, role, status, page, limit });
+  const users = result.items;
+  const activeAdminCount = result.activeAdminCount;
+  const totalPages = result.totalPages;
 
   const makeHref = (nextPage: number) => {
     const sp = new URLSearchParams();
@@ -233,8 +196,9 @@ export default async function AdminUsersPage({
                             </span>
                           ) : user.status === "ACTIVE" ? (
                             <ConfirmForm
-                              action={setStatusAction}
-                              fields={{ userId: user.id, status: "INACTIVE" }}
+                              method="patch"
+                              path={`/admin/users/${user.id}/status`}
+                              body={{ status: "INACTIVE" }}
                               triggerLabel="Nonaktifkan"
                               title="Nonaktifkan akun"
                               description={`Nonaktifkan ${user.name}? Akun tidak bisa masuk sampai diaktifkan lagi.`}
@@ -242,8 +206,9 @@ export default async function AdminUsersPage({
                             />
                           ) : (
                             <ConfirmForm
-                              action={setStatusAction}
-                              fields={{ userId: user.id, status: "ACTIVE" }}
+                              method="patch"
+                              path={`/admin/users/${user.id}/status`}
+                              body={{ status: "ACTIVE" }}
                               triggerLabel="Aktifkan"
                               title="Aktifkan akun"
                               description={`Aktifkan kembali ${user.name}?`}

@@ -23,6 +23,8 @@
   --color-warning: #b45309;
   --color-warning-soft: #fdf2e3;
   --color-danger: #b42318;
+  --color-danger-hover: #981d13;
+  --color-danger-active: #7d180f;
   --color-danger-soft: #fcebe9;
   --color-info: #1d4ed8;
   --color-info-soft: #e9eefb;
@@ -37,6 +39,27 @@
   --radius-badge: 4px;
   --radius-field: 8px;
   --radius-card: 12px;
+
+  /* Token shadcn/ui dipetakan ke token brand LibScan (lihat documents/fe-library/fe-library.md §6.2) */
+  --background: var(--color-paper);
+  --foreground: var(--color-ink);
+  --card: var(--color-paper);
+  --card-foreground: var(--color-ink);
+  --popover: var(--color-paper);
+  --popover-foreground: var(--color-ink);
+  --primary: var(--color-brand-700);
+  --primary-foreground: #ffffff;
+  --secondary: var(--color-surface);
+  --secondary-foreground: var(--color-ink);
+  --muted: var(--color-surface);
+  --muted-foreground: var(--color-muted);
+  --accent: var(--color-brand-50);
+  --accent-foreground: var(--color-brand-800);
+  --destructive: var(--color-danger);
+  --destructive-foreground: #ffffff;
+  --border: var(--color-line);
+  --input: var(--color-line);
+  --ring: var(--color-brand-700);
 }
 
 @layer base {

@@ -1,7 +1,11 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { resetPasswordAction, type AuthState } from "@/lib/actions/auth";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "next/navigation";
+import { resetPasswordSchema, type ResetPasswordValues } from "@/lib/schemas/auth";
+import { http, toApiError } from "@/lib/http";
 import { Button } from "@/components/ui/button";
 import { describedBy, Field } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icons";
@@ -16,12 +20,39 @@ const rules = [
 ];
 
 export function ResetPasswordForm({ token }: { token: string }) {
-  const [state, formAction, pending] = useActionState<AuthState, FormData>(
-    resetPasswordAction,
-    {},
-  );
-  const [password, setPassword] = useState("");
-  const [confirmation, setConfirmation] = useState("");
+  const router = useRouter();
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const {
+    register,
+    handleSubmit,
+    watch,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<ResetPasswordValues>({
+    resolver: zodResolver(resetPasswordSchema),
+    defaultValues: { token, password: "", confirmation: "" },
+  });
+
+  const password = watch("password") ?? "";
+
+  const onSubmit = handleSubmit(async (values) => {
+    setFormError(null);
+    try {
+      await http.post("/auth/reset-password", values);
+      router.push("/login?reset=1");
+    } catch (error) {
+      const apiError = toApiError(error);
+      if (apiError.errors) {
+        for (const [field, message] of Object.entries(apiError.errors)) {
+          if (field === "password" || field === "confirmation") {
+            setError(field, { message });
+          }
+        }
+      }
+      setFormError(apiError.message);
+    }
+  });
 
   return (
     <div className="rounded-card border border-line bg-paper p-6 sm:p-7">
@@ -30,29 +61,22 @@ export function ResetPasswordForm({ token }: { token: string }) {
         Pilih password yang belum pernah kamu pakai sebelumnya.
       </p>
 
-      {state.error ? (
+      {formError ? (
         <p role="alert" className="mt-4 rounded-field border border-danger/25 bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
-          {state.error}
+          {formError}
         </p>
       ) : null}
 
-      <form action={formAction} className="mt-5 space-y-4">
-        <input type="hidden" name="token" value={token} />
+      <form onSubmit={onSubmit} className="mt-5 space-y-4" noValidate>
+        <input type="hidden" {...register("token")} />
 
-        <Field id="password" label="Password baru" error={state.fieldErrors?.password}>
+        <Field id="password" label="Password baru" error={errors.password?.message}>
           <PasswordInput
             id="password"
-            name="password"
             autoComplete="new-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            aria-invalid={state.fieldErrors?.password ? true : undefined}
-            aria-describedby={describedBy(
-              "password",
-              undefined,
-              state.fieldErrors?.password,
-            )}
-            required
+            aria-invalid={errors.password ? true : undefined}
+            aria-describedby={describedBy("password", undefined, errors.password?.message)}
+            {...register("password")}
           />
         </Field>
 
@@ -77,26 +101,23 @@ export function ResetPasswordForm({ token }: { token: string }) {
         <Field
           id="confirmation"
           label="Konfirmasi password"
-          error={state.fieldErrors?.confirmation}
+          error={errors.confirmation?.message}
         >
           <PasswordInput
             id="confirmation"
-            name="confirmation"
             autoComplete="new-password"
-            value={confirmation}
-            onChange={(event) => setConfirmation(event.target.value)}
-            aria-invalid={state.fieldErrors?.confirmation ? true : undefined}
+            aria-invalid={errors.confirmation ? true : undefined}
             aria-describedby={describedBy(
               "confirmation",
               undefined,
-              state.fieldErrors?.confirmation,
+              errors.confirmation?.message,
             )}
-            required
+            {...register("confirmation")}
           />
         </Field>
 
-        <Button type="submit" size="lg" className="w-full" disabled={pending}>
-          {pending ? "Menyimpan..." : "Simpan password"}
+        <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
+          {isSubmitting ? "Menyimpan..." : "Simpan password"}
         </Button>
       </form>
     </div>

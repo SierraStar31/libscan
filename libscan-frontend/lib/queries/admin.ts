@@ -1,6 +1,4 @@
-import { prisma } from "@/lib/db";
-import { calendarDayDiff } from "@/lib/format";
-import { FINE_PER_DAY } from "@/lib/constants";
+import { serverJson } from "@/lib/api";
 
 export type LoanFilter = {
   status?: "active" | "returned" | "lost";
@@ -11,168 +9,107 @@ export type LoanFilter = {
   limit?: number;
 };
 
+type BackendPage<T> = {
+  data: T[];
+  meta: { page: number; limit: number; total: number; totalPages: number };
+};
+
 export async function getLoanSummary() {
-  const now = new Date();
-  const startOfToday = new Date(now);
-  startOfToday.setHours(0, 0, 0, 0);
-  const sevenDaysAgo = new Date(now.getTime() - 7 * 86_400_000);
-
-  const [active, overdue, dueToday, returnedLast7Days, lost] = await Promise.all([
-    prisma.loan.count({ where: { status: "ACTIVE" } }),
-    prisma.loan.count({ where: { status: "ACTIVE", dueDate: { lt: now } } }),
-    prisma.loan.count({
-      where: {
-        status: "ACTIVE",
-        dueDate: { gte: startOfToday, lt: new Date(startOfToday.getTime() + 86_400_000) },
-      },
-    }),
-    prisma.loan.count({
-      where: { status: "RETURNED", returnedAt: { gte: sevenDaysAgo } },
-    }),
-    prisma.loan.count({ where: { status: "LOST" } }),
-  ]);
-
-  return { active, overdue, dueToday, returnedLast7Days, lost };
+  return (
+    (await serverJson<{
+      active: number;
+      overdue: number;
+      dueToday: number;
+      returnedLast7Days: number;
+      lost: number;
+    }>("/api/loans/summary")) ?? {
+      active: 0,
+      overdue: 0,
+      dueToday: 0,
+      returnedLast7Days: 0,
+      lost: 0,
+    }
+  );
 }
 
 export async function listLoans(filter: LoanFilter) {
-  const page = Math.max(1, filter.page ?? 1);
-  const limit = filter.limit ?? 20;
-  const now = new Date();
+  const query = new URLSearchParams();
+  if (filter.status) query.set("status", filter.status);
+  if (filter.overdue) query.set("overdue", "true");
+  if (filter.q) query.set("q", filter.q);
+  if (filter.sort) query.set("sort", filter.sort);
+  if (filter.page) query.set("page", String(filter.page));
+  if (filter.limit) query.set("limit", String(filter.limit));
 
-  const where = {
-    ...(filter.status === "active" ? { status: "ACTIVE" as const } : {}),
-    ...(filter.status === "returned" ? { status: "RETURNED" as const } : {}),
-    ...(filter.status === "lost" ? { status: "LOST" as const } : {}),
-    ...(filter.overdue ? { status: "ACTIVE" as const, dueDate: { lt: now } } : {}),
-    ...(filter.q
-      ? {
-          OR: [
-            { user: { name: { contains: filter.q, mode: "insensitive" as const } } },
-            { user: { nim: { startsWith: filter.q } } },
-            { copy: { code: { contains: filter.q.toUpperCase() } } },
-            {
-              copy: {
-                book: {
-                  title: { contains: filter.q, mode: "insensitive" as const },
-                },
-              },
-            },
-          ],
-        }
-      : {}),
-  };
+  const result = await serverJson<
+    BackendPage<{
+      id: string;
+      status: string;
+      borrowedAt: string;
+      dueDate: string;
+      returnedAt: string | null;
+      lostAt: string | null;
+      renewCount: number;
+      daysLate: number;
+      estimatedFine: number;
+      user: { name: string; nim: string | null };
+      copy: { code: string; book: { title: string; price: number } };
+      fine: { amount: number; paid: boolean; type: string } | null;
+    }>
+  >(`/api/loans?${query.toString()}`);
 
-  const orderBy =
-    filter.sort === "borrowed_desc"
-      ? { borrowedAt: "desc" as const }
-      : filter.sort === "late_desc"
-        ? { dueDate: "asc" as const }
-        : { dueDate: "asc" as const };
-
-  const [rows, total] = await Promise.all([
-    prisma.loan.findMany({
-      where,
-      orderBy,
-      skip: (page - 1) * limit,
-      take: limit,
-      select: {
-        id: true,
-        status: true,
-        borrowedAt: true,
-        dueDate: true,
-        returnedAt: true,
-        lostAt: true,
-        renewCount: true,
-        user: { select: { name: true, nim: true } },
-        copy: {
-          select: { code: true, book: { select: { title: true, price: true } } },
-        },
-        fine: { select: { amount: true, paid: true, type: true } },
-      },
-    }),
-    prisma.loan.count({ where }),
-  ]);
+  if (!result) return { items: [], total: 0, page: 1, totalPages: 1 };
 
   return {
-    items: rows.map((row) => {
-      const daysLate =
-        row.status === "ACTIVE" ? Math.max(0, calendarDayDiff(now, row.dueDate)) : 0;
-      return {
-        ...row,
-        daysLate,
-        estimatedFine: daysLate * FINE_PER_DAY,
-      };
-    }),
-    total,
-    page,
-    totalPages: Math.max(1, Math.ceil(total / limit)),
+    items: result.data,
+    total: result.meta.total,
+    page: result.meta.page,
+    totalPages: Math.max(1, result.meta.totalPages),
   };
 }
 
 export async function getLoanDetail(id: string) {
-  return prisma.loan.findUnique({
-    where: { id },
-    select: {
-      id: true,
-      status: true,
-      borrowedAt: true,
-      dueDate: true,
-      returnedAt: true,
-      lostAt: true,
-      renewCount: true,
-      user: { select: { id: true, name: true, nim: true } },
-      copy: {
-        select: {
-          code: true,
-          book: { select: { id: true, title: true, author: true, price: true } },
-        },
-      },
-      returnedBy: { select: { name: true } },
-      lostBy: { select: { name: true } },
-      fine: {
-        select: {
-          id: true,
-          type: true,
-          amount: true,
-          paid: true,
-          paidAt: true,
-          note: true,
-          paidBy: { select: { name: true } },
-        },
-      },
-    },
-  });
+  return serverJson<{
+    id: string;
+    status: string;
+    borrowedAt: string;
+    dueDate: string;
+    returnedAt: string | null;
+    lostAt: string | null;
+    renewCount: number;
+    user: { id: string; name: string; nim: string | null };
+    copy: {
+      code: string;
+      book: { id: string; title: string; author: string; price: number };
+    };
+    returnedBy: { name: string } | null;
+    lostBy: { name: string } | null;
+    fine: {
+      id: string;
+      type: string;
+      amount: number;
+      paid: boolean;
+      paidAt: string | null;
+      note: string | null;
+      paidBy: { name: string } | null;
+    } | null;
+  }>(`/api/loans/${id}`);
 }
 
 export async function getFineSummary() {
-  const sevenDaysAgo = new Date(Date.now() - 7 * 86_400_000);
-
-  const [unpaid, members, paidLast7Days] = await Promise.all([
-    prisma.fine.aggregate({
-      where: { paid: false },
-      _sum: { amount: true },
-      _count: { _all: true },
-    }),
-    prisma.fine.findMany({
-      where: { paid: false },
-      distinct: ["loanId"],
-      select: { loan: { select: { userId: true } } },
-    }),
-    prisma.fine.aggregate({
-      where: { paid: true, paidAt: { gte: sevenDaysAgo } },
-      _sum: { amount: true },
-    }),
-  ]);
-
-  const memberIds = new Set(members.map((item) => item.loan.userId));
-
-  return {
-    unpaidTotal: unpaid._sum.amount ?? 0,
-    unpaidCount: unpaid._count._all,
-    membersWithUnpaid: memberIds.size,
-    paidLast7DaysTotal: paidLast7Days._sum.amount ?? 0,
-  };
+  return (
+    (await serverJson<{
+      unpaidTotal: number;
+      unpaidCount: number;
+      membersWithUnpaid: number;
+      paidLast7DaysTotal: number;
+    }>("/api/fines/summary")) ?? {
+      unpaidTotal: 0,
+      unpaidCount: 0,
+      membersWithUnpaid: 0,
+      paidLast7DaysTotal: 0,
+    }
+  );
 }
 
 export async function listFines(filter: {
@@ -182,56 +119,48 @@ export async function listFines(filter: {
   page?: number;
   limit?: number;
 }) {
-  const page = Math.max(1, filter.page ?? 1);
-  const limit = filter.limit ?? 20;
-  const paidFilter =
-    filter.paid === "paid" ? true : filter.paid === "unpaid" || !filter.paid ? false : undefined;
+  const query = new URLSearchParams();
+  if (filter.paid) query.set("paid", filter.paid);
+  if (filter.type) query.set("type", filter.type);
+  if (filter.q) query.set("q", filter.q);
+  if (filter.page) query.set("page", String(filter.page));
+  if (filter.limit) query.set("limit", String(filter.limit));
 
-  const where = {
-    ...(paidFilter === undefined ? {} : { paid: paidFilter }),
-    ...(filter.type ? { type: filter.type } : {}),
-    ...(filter.q
-      ? {
-          loan: {
-            user: {
-              OR: [
-                { name: { contains: filter.q, mode: "insensitive" as const } },
-                { nim: { startsWith: filter.q } },
-              ],
-            },
-          },
-        }
-      : {}),
+  const result = await serverJson<
+    BackendPage<{
+      id: string;
+      type: "LATE" | "LOST";
+      amount: number;
+      paid: boolean;
+      paidAt: string | null;
+      createdAt: string;
+      note: string | null;
+      paidBy: { name: string } | null;
+      loan: {
+        id: string;
+        user: { id: string; name: string; nim: string | null };
+        copy: { book: { title: string } };
+      };
+    }>
+  >(`/api/fines?${query.toString()}`);
+
+  if (!result) return { items: [], total: 0, page: 1, totalPages: 1 };
+
+  return {
+    items: result.data,
+    total: result.meta.total,
+    page: result.meta.page,
+    totalPages: Math.max(1, result.meta.totalPages),
   };
+}
 
-  const [rows, total] = await Promise.all([
-    prisma.fine.findMany({
-      where,
-      orderBy: [{ paid: "asc" }, { createdAt: "desc" }],
-      skip: (page - 1) * limit,
-      take: limit,
-      select: {
-        id: true,
-        type: true,
-        amount: true,
-        paid: true,
-        paidAt: true,
-        createdAt: true,
-        note: true,
-        paidBy: { select: { name: true } },
-        loan: {
-          select: {
-            id: true,
-            user: { select: { id: true, name: true, nim: true } },
-            copy: { select: { book: { select: { title: true } } } },
-          },
-        },
-      },
-    }),
-    prisma.fine.count({ where }),
-  ]);
-
-  return { items: rows, total, page, totalPages: Math.max(1, Math.ceil(total / limit)) };
+/** Cari anggota + total denda belum lunas (untuk tombol "Lunasi semua"). */
+export async function searchMemberFine(q: string) {
+  return serverJson<{
+    member: { id: string; name: string; nim: string | null };
+    unpaidTotal: number;
+    unpaidCount: number;
+  }>(`/api/admin/users/fine-lookup?q=${encodeURIComponent(q)}`);
 }
 
 export async function listAdminBooks(filter: {
@@ -241,100 +170,103 @@ export async function listAdminBooks(filter: {
   page?: number;
   limit?: number;
 }) {
-  const page = Math.max(1, filter.page ?? 1);
-  const limit = filter.limit ?? 20;
+  const query = new URLSearchParams();
+  if (filter.q) query.set("q", filter.q);
+  if (filter.category) query.set("category", filter.category);
+  if (filter.includeHidden) query.set("includeHidden", "true");
+  if (filter.page) query.set("page", String(filter.page));
+  if (filter.limit) query.set("limit", String(filter.limit));
 
-  const where = {
-    ...(filter.includeHidden ? {} : { deletedAt: null }),
-    ...(filter.category ? { category: filter.category } : {}),
-    ...(filter.q
-      ? {
-          OR: [
-            { title: { contains: filter.q, mode: "insensitive" as const } },
-            { author: { contains: filter.q, mode: "insensitive" as const } },
-            { isbn: { contains: filter.q, mode: "insensitive" as const } },
-          ],
-        }
-      : {}),
-  };
+  const result = await serverJson<
+    BackendPage<{
+      id: string;
+      title: string;
+      author: string;
+      category: string;
+      isbn: string | null;
+      price: number;
+      deletedAt: string | null;
+      hidden: boolean;
+      total: number;
+      AVAILABLE: number;
+      BORROWED: number;
+      RESERVED: number;
+      LOST: number;
+    }>
+  >(`/api/admin/books?${query.toString()}`);
 
-  const [rows, total] = await Promise.all([
-    prisma.book.findMany({
-      where,
-      orderBy: { title: "asc" },
-      skip: (page - 1) * limit,
-      take: limit,
-      select: {
-        id: true,
-        title: true,
-        author: true,
-        category: true,
-        price: true,
-        deletedAt: true,
-        copies: { select: { status: true } },
-      },
-    }),
-    prisma.book.count({ where }),
-  ]);
+  if (!result) return { items: [], total: 0, page: 1, totalPages: 1 };
 
   return {
-    items: rows.map((row) => {
-      const counts = { AVAILABLE: 0, BORROWED: 0, RESERVED: 0, LOST: 0 };
-      for (const copy of row.copies) counts[copy.status] += 1;
-      return {
-        id: row.id,
-        title: row.title,
-        author: row.author,
-        category: row.category,
-        price: row.price,
-        hidden: Boolean(row.deletedAt),
-        total: row.copies.length,
-        ...counts,
-      };
-    }),
-    total,
-    page,
-    totalPages: Math.max(1, Math.ceil(total / limit)),
+    items: result.data,
+    total: result.meta.total,
+    page: result.meta.page,
+    totalPages: Math.max(1, result.meta.totalPages),
   };
 }
 
 export async function getAdminBookDetail(id: string) {
-  const book = await prisma.book.findUnique({
-    where: { id },
-    select: {
-      id: true,
-      title: true,
-      author: true,
-      category: true,
-      isbn: true,
-      price: true,
-      deletedAt: true,
-      copies: {
-        orderBy: { code: "asc" },
-        select: {
-          id: true,
-          code: true,
-          status: true,
-          qrPrintedAt: true,
-          _count: { select: { loans: true } },
-        },
-      },
-    },
-  });
-
-  if (!book) return null;
-
-  return {
-    ...book,
-    hidden: Boolean(book.deletedAt),
-  };
+  return serverJson<{
+    id: string;
+    title: string;
+    author: string;
+    category: string;
+    isbn: string | null;
+    price: number;
+    deletedAt: string | null;
+    hidden: boolean;
+    copies: Array<{
+      id: string;
+      code: string;
+      status: string;
+      qrPrintedAt: string | null;
+      _count: { loans: number };
+    }>;
+  }>(`/api/admin/books/${id}`);
 }
 
 export async function listCategoriesAdmin() {
-  const groups = await prisma.book.groupBy({
-    by: ["category"],
-    _count: { _all: true },
-    orderBy: { category: "asc" },
-  });
-  return groups.map((group) => ({ category: group.category, count: group._count._all }));
+  const result = await serverJson<{ category: string; count: number }[]>(
+    "/api/admin/books/categories/suggest",
+  );
+  return result ?? [];
+}
+
+export async function listAdminUsers(filter: {
+  q?: string;
+  role?: string;
+  status?: string;
+  page?: number;
+  limit?: number;
+}) {
+  const query = new URLSearchParams();
+  if (filter.q) query.set("q", filter.q);
+  if (filter.role) query.set("role", filter.role);
+  if (filter.status) query.set("status", filter.status);
+  if (filter.page) query.set("page", String(filter.page));
+  if (filter.limit) query.set("limit", String(filter.limit));
+
+  const result = await serverJson<
+    BackendPage<{
+      id: string;
+      name: string;
+      nim: string | null;
+      email: string;
+      role: string;
+      status: string;
+      createdAt: string;
+    }> & { activeAdminCount: number }
+  >(`/api/admin/users?${query.toString()}`);
+
+  if (!result) {
+    return { items: [], total: 0, page: 1, totalPages: 1, activeAdminCount: 0 };
+  }
+
+  return {
+    items: result.data,
+    total: result.meta.total,
+    page: result.meta.page,
+    totalPages: Math.max(1, result.meta.totalPages),
+    activeAdminCount: result.activeAdminCount,
+  };
 }

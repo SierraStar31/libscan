@@ -62,7 +62,7 @@ export default function LandingPage() {
 
           <div id="aturan" className="scroll-mt-24">
             <div className="rounded-card border border-line bg-paper p-1.5">
-              <div className="rounded-[10px] border border-brand-700/25 px-5 py-5">
+              <div className="rounded-field border border-brand-700/25 px-5 py-5">
                 <div className="border-b border-dashed border-line pb-3">
                   <p className="text-xs font-medium text-muted">Aturan pinjam</p>
                 </div>

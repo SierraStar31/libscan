@@ -90,13 +90,13 @@ Anggota tidak memiliki akses (matriks di PRD-002).
 | FR-4 | `POST /admin/books/:id/copies` dengan `count` (1 sampai 50) membuat eksemplar berstatus `AVAILABLE`, masing-masing dengan kode berurutan unik `BK-NNNNNN` | US-3 |
 | FR-5 | Kode dihasilkan dari urutan (sequence) database dalam satu transaksi sehingga tidak ada kode ganda walau dua petugas menambah bersamaan; kode yang sudah dipakai tidak pernah dipakai ulang walau eksemplar dihapus | US-3 |
 | FR-6 | Setelah eksemplar ditambahkan, sistem memanggil `ReservationQueueService.promoteNext` untuk tiap eksemplar baru selama masih ada reservasi `WAITING` untuk judul itu | US-7 |
-| FR-7 | `GET /admin/books/:id/copies` menampilkan eksemplar judul: kode, status, jumlah riwayat pinjaman, status cetak QR | US-3 |
+| FR-7 | `GET /admin/books/:id` menampilkan eksemplar judul (kode, status) di bidang `copies` | US-3 |
 | FR-8 | `DELETE /admin/copies/:id` menghapus eksemplar hanya bila belum pernah punya pinjaman dan statusnya `AVAILABLE`; selain itu 409 | US-4 |
-| FR-9 | `DELETE /admin/books/:id` (admin) menyembunyikan judul dengan mengisi `deletedAt`; ditolak bila ada eksemplar `BORROWED` atau `RESERVED`, atau reservasi aktif, atau pinjaman `ACTIVE` | US-5 |
+| FR-9 | `POST /admin/books/:id/hide` (admin) menyembunyikan judul dengan mengisi `deletedAt`; ditolak bila ada eksemplar `BORROWED` atau `RESERVED`, atau reservasi aktif, atau pinjaman `ACTIVE` | US-5 |
 | FR-10 | `POST /admin/books/:id/restore` (admin) mengosongkan `deletedAt` | US-6 |
 | FR-11 | Tidak ada penghapusan permanen judul atau eksemplar yang memiliki riwayat | US-5 |
 | FR-12 | `GET /admin/books/categories/suggest` mengembalikan kategori yang sudah ada untuk saran isian; kategori dirapikan (spasi di tepi dibuang, spasi ganda disatukan) | US-8 |
-| FR-13 | Peringatan (bukan penolakan) saat membuat judul yang judul dan penulisnya sama persis dengan judul lain yang aktif: respons memuat `possibleDuplicate: true` dan petugas diminta mengonfirmasi | US-1 |
+| FR-13 | Peringatan (bukan penolakan) saat membuat judul yang judul dan penulisnya sama persis dengan judul lain yang aktif: server membalas 409 `DUPLICATE_BOOK` dan petugas diminta mengonfirmasi lewat `confirmDuplicate` | US-1 |
 | FR-14 | Halaman admin: daftar judul, formulir tambah dan ubah, halaman detail dengan tabel eksemplar dan tombol "Tambah eksemplar", dialog konfirmasi untuk hapus | US-1, US-3 |
 | FR-15 | Pesan galat validasi per kolom dalam bahasa Indonesia | US-1 |
 
@@ -159,7 +159,7 @@ model Book {
   @@index([deletedAt])
 }
 ```
-`BookCopy` dan enumnya sudah didefinisikan di PRD-004. Kode eksemplar memakai sequence PostgreSQL: `CREATE SEQUENCE book_copy_code_seq;` dan nilai diambil dengan `SELECT nextval('book_copy_code_seq')` di dalam transaksi, lalu diformat `BK-%06d`.
+`BookCopy` dan enumnya sudah didefinisikan di PRD-004. SQLite tidak punya sequence: nomor kode diambil dari kode terbesar yang ada di dalam transaksi, lalu diformat `BK-%06d`. Bila dua permintaan bersamaan mendapat nomor sama, indeks unik `BookCopy.code` menolak salah satunya dan transaksi diulang (maks 5 kali).
 
 | Method | Path | Isi | Akses |
 |---|---|---|---|
@@ -167,10 +167,9 @@ model Book {
 | POST | `/admin/books` | Tambah judul | `STAFF`, `ADMIN` |
 | GET | `/admin/books/:id` | Detail judul | `STAFF`, `ADMIN` |
 | PATCH | `/admin/books/:id` | Ubah judul | `STAFF`, `ADMIN` |
-| DELETE | `/admin/books/:id` | Sembunyikan judul | `ADMIN` |
+| POST | `/admin/books/:id/hide` | Sembunyikan judul | `ADMIN` |
 | POST | `/admin/books/:id/restore` | Pulihkan judul | `ADMIN` |
 | POST | `/admin/books/:id/copies` | Tambah eksemplar | `STAFF`, `ADMIN` |
-| GET | `/admin/books/:id/copies` | Daftar eksemplar judul | `STAFF`, `ADMIN` |
 | DELETE | `/admin/copies/:id` | Hapus eksemplar salah input | `STAFF`, `ADMIN` |
 | GET | `/admin/books/categories/suggest` | Saran kategori | `STAFF`, `ADMIN` |
 
@@ -179,18 +178,14 @@ model Book {
 { "title": "Basis Data Lanjut", "author": "A. Pratama",
   "category": "Teknologi Informasi", "price": 85000, "isbn": "978-602-0000-00-0" }
 ```
-Respons `201`: `{ "book": { "id": "7a1f...", ... }, "possibleDuplicate": false }`. Jika `possibleDuplicate` true karena judul dan penulis sama, server menolak dengan `409 POSSIBLE_DUPLICATE` kecuali permintaan membawa `"confirmDuplicate": true`.
+Respons `201`: `{ "id": "7a1f..." }`. Bila judul dan penulis yang sama sudah ada dan permintaan tidak membawa `"confirmDuplicate": "true"`, server menolak dengan `409 DUPLICATE_BOOK`. `PATCH /admin/books/:id` memakai bentuk yang sama dan mengembalikan `{ "id": "..." }`.
 
 **`POST /admin/books/:id/copies`** — permintaan `{ "count": 3 }`, respons `201`:
 ```json
-{ "copies": [ { "id": "k1...", "code": "BK-000124", "status": "AVAILABLE" },
-              { "id": "k2...", "code": "BK-000125", "status": "AVAILABLE" },
-              { "id": "k3...", "code": "BK-000126", "status": "AVAILABLE" } ],
-  "reservationsServed": 1 }
+{ "created": 3, "bookId": "7a1f..." }
 ```
-`reservationsServed` = jumlah reservasi yang langsung dilayani eksemplar baru.
 
-Galat umum: `400 VALIDATION_FAILED` (dengan `errors` per kolom), `404 BOOK_NOT_FOUND`, `403`, `409` dengan `code`: `POSSIBLE_DUPLICATE`, `BOOK_IN_USE` (tidak bisa disembunyikan), `COPY_HAS_HISTORY`, `COPY_NOT_AVAILABLE`, `BOOK_DELETED` (judul tersembunyi), `BOOK_NOT_DELETED` (pulihkan judul yang tidak tersembunyi).
+Galat umum: `400 VALIDATION_FAILED` (dengan `errors` per kolom), `404 NOT_FOUND`, `403`, `409` dengan `code`: `DUPLICATE_BOOK`, `BOOK_IN_USE` (tidak bisa disembunyikan), `COPY_NOT_DELETABLE`, `BOOK_HIDDEN` (judul tersembunyi).
 
 **Konfigurasi:** tidak ada tambahan. Pembatasan kode: maksimal `BK-999999`; setelah itu perlu perubahan format (di luar scope).
 
@@ -220,16 +215,16 @@ Dapat dipakai di laptop dan HP petugas.
 | Judul, penulis, atau kategori kosong | 400 pada kolom terkait |
 | Harga bukan bilangan bulat, di bawah 1.000, atau di atas 50.000.000 | 400 |
 | ISBN dengan panjang salah atau berisi huruf | 400 |
-| Judul dan penulis sama dengan yang sudah ada | 409 `POSSIBLE_DUPLICATE` sampai dikonfirmasi |
+| Judul dan penulis sama dengan yang sudah ada | 409 `DUPLICATE_BOOK` sampai dikonfirmasi |
 | `count` 0, lebih dari 50, atau bukan angka | 400 |
-| Menambah eksemplar pada judul tersembunyi | 409 `BOOK_DELETED` |
+| Menambah eksemplar pada judul tersembunyi | 409 `BOOK_HIDDEN` |
 | Dua petugas menambah eksemplar bersamaan | Kode tetap unik dan berurutan per transaksi |
 | Gagal di tengah penambahan banyak eksemplar | Semua dibatalkan; tidak ada eksemplar sebagian |
-| Hapus eksemplar yang pernah dipinjam | 409 `COPY_HAS_HISTORY` |
+| Hapus eksemplar yang pernah dipinjam | 409 `COPY_NOT_DELETABLE` |
 | Hapus eksemplar yang sedang dipinjam atau ditahan | 409 `COPY_NOT_AVAILABLE` |
 | Sembunyikan judul yang sedang dipinjam atau punya reservasi aktif | 409 `BOOK_IN_USE` dengan ringkasan penyebab |
 | Petugas (bukan admin) menghapus atau memulihkan judul | 403 |
-| Pulihkan judul yang tidak tersembunyi | 409 `BOOK_NOT_DELETED` |
+| Pulihkan judul yang tidak tersembunyi | 409 `BOOK_HIDDEN` |
 | Eksemplar baru ditambahkan saat ada 3 reservasi `WAITING` dan petugas menambah 2 | Dua reservasi tertua `READY`, satu tetap `WAITING` |
 | Kategori dengan spasi ganda atau huruf berbeda ("teknologi  informasi") | Dirapikan spasinya; saran menampilkan kategori yang ada agar konsisten |
 | Judul tersembunyi masih punya pinjaman di riwayat | Riwayat tetap menampilkan judulnya |
@@ -282,7 +277,7 @@ Log ini menjadi jejak sederhana siapa mengubah apa; audit log terpisah ditunda.
 |---|---|---|---|
 | TC-1 | Tambah judul dengan data valid | 201; judul tampil di katalog | AC-1 |
 | TC-2 | Kolom wajib kosong, harga 500, ISBN 9 digit | 400 per kolom | AC-2 |
-| TC-3 | Tambah judul dengan judul dan penulis yang sama | 409 `POSSIBLE_DUPLICATE`; berhasil setelah `confirmDuplicate` | AC-3 |
+| TC-3 | Tambah judul dengan judul dan penulis yang sama | 409 `DUPLICATE_BOOK`; berhasil setelah `confirmDuplicate` | AC-3 |
 | TC-4 | Ubah harga judul yang sudah punya denda | Denda lama tidak berubah | AC-4 |
 | TC-5 | Tambah 3 eksemplar | Tiga kode berurutan unik berstatus `AVAILABLE` | AC-5 |
 | TC-6 | Dua petugas menambah 5 eksemplar bersamaan | 10 kode unik, tanpa duplikat | AC-6 |
@@ -295,7 +290,7 @@ Log ini menjadi jejak sederhana siapa mengubah apa; audit log terpisah ditunda.
 | TC-13 | Sembunyikan judul yang sedang dipinjam atau punya reservasi aktif | 409 `BOOK_IN_USE` | AC-12 |
 | TC-14 | Petugas menyembunyikan dan memulihkan judul | 403 | AC-13 |
 | TC-15 | Admin memulihkan judul | Tampil kembali di katalog | AC-14 |
-| TC-16 | Tambah eksemplar pada judul tersembunyi | 409 `BOOK_DELETED` | AC-15 |
+| TC-16 | Tambah eksemplar pada judul tersembunyi | 409 `BOOK_HIDDEN` | AC-15 |
 | TC-17 | Saran kategori | Kategori yang ada tampil tanpa duplikat | AC-16 |
 | TC-18 | Anggota memanggil endpoint | 403 | AC-13 |
 | TC-19 | Ukur waktu respons | Memenuhi NFR-1 dan NFR-2 | AC-17 |

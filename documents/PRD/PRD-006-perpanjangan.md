@@ -74,7 +74,7 @@ Pengguna: semua peran yang login atas pinjamannya sendiri. Anggota hanya dapat m
 | FR-3 | Jatuh tempo baru = jatuh tempo lama + 7 hari (bukan dari hari perpanjangan); `renewCount` bertambah satu | US-3 |
 | FR-4 | Pembaruan dilakukan dengan syarat di dalam pernyataan pembaruan (`renewCount` masih di bawah batas, `status` masih `ACTIVE`, `dueDate` belum lewat) agar klik ganda tidak menambah dua kali | US-5 |
 | FR-5 | Respons sukses memuat jatuh tempo baru, jumlah perpanjangan, dan sisa kesempatan | US-3 |
-| FR-6 | Daftar pinjaman anggota (F-07) memuat `canRenew` dan `renewBlockedReason` per pinjaman, dihitung server | US-2 |
+| FR-6 | Daftar pinjaman anggota (F-07) memuat `canRenew` dan `blockedReason` per pinjaman, dihitung server | US-2 |
 | FR-7 | Tombol Perpanjang menampilkan dialog konfirmasi berisi jatuh tempo lama dan baru; tombol nonaktif disertai teks alasan | US-2 |
 | FR-8 | Setelah sukses, halaman menampilkan pesan dan tombol "Perbarui pengingat kalender" (F-09) | US-6 |
 | FR-9 | Penolakan memakai kode galat dan pesan Indonesia yang spesifik (daftar di bagian 11) | US-2 |
@@ -132,12 +132,7 @@ Tabel: `Loan` (`dueDate`, `renewCount`, `status`) dan `Reservation` (lihat PRD-0
 
 Respons `200`:
 ```json
-{
-  "loan": {
-    "id": "c9d0...", "dueDate": "2026-12-28T15:59:59.000Z",
-    "renewCount": 1, "renewalsLeft": 0
-  }
-}
+{ "ok": true, "dueDate": "2026-12-28T15:59:59.000Z", "title": "Basis Data Lanjut" }
 ```
 Galat: `404 LOAN_NOT_FOUND` (tidak ada atau bukan milik pemanggil), `409` dengan `code`:
 
@@ -145,18 +140,19 @@ Galat: `404 LOAN_NOT_FOUND` (tidak ada atau bukan milik pemanggil), `409` dengan
 |---|---|
 | `LOAN_NOT_ACTIVE` | Pinjaman sudah dikembalikan atau hilang |
 | `LOAN_OVERDUE` | Sudah lewat jatuh tempo |
+| `LOAN_CHANGED` | Pinjaman berubah saat diproses, ulangi |
 | `RENEWAL_LIMIT_REACHED` | Batas perpanjangan tercapai |
 | `BOOK_HAS_WAITING_RESERVATIONS` | Ada reservasi menunggu |
 
 Bagian pada `GET /loans/me` (F-07) yang ditambahkan fitur ini, per pinjaman:
 ```json
-{ "canRenew": false, "renewBlockedReason": "BOOK_HAS_WAITING_RESERVATIONS" }
+{ "canRenew": false, "blockedReason": "BOOK_HAS_WAITING_RESERVATIONS" }
 ```
-`renewBlockedReason`: `null`, `LOAN_OVERDUE`, `RENEWAL_LIMIT_REACHED`, `BOOK_HAS_WAITING_RESERVATIONS`.
+`blockedReason`: `null`, `LOAN_OVERDUE`, `RENEWAL_LIMIT_REACHED`, `BOOK_HAS_WAITING_RESERVATIONS`.
 
 **Konfigurasi:** `MAX_RENEWALS=1`, `RENEW_DAYS=7`.
 
-**Pembaruan bersyarat (inti perlindungan klik ganda):** `updateMany` pada `Loan` dengan `where: { id, userId, status: ACTIVE, renewCount: { lt: MAX_RENEWALS }, dueDate: { gte: <awal hari ini zona kampus> } }`, lalu `data: { dueDate: <lama + 7 hari>, renewCount: { increment: 1 } }`. Jika jumlah baris yang berubah 0, server memeriksa kembali kondisi mana yang gagal untuk memilih kode galat yang tepat.
+**Pembaruan bersyarat (inti perlindungan klik ganda):** `updateMany` pada `Loan` dengan `where: { id, status: ACTIVE, renewCount: <nilai yang dibaca> }`, lalu `data: { dueDate: <akhir hari 23:59:59 zona kampus, 7 hari setelah jatuh tempo lama>, renewCount: { increment: 1 } }`. Jika jumlah baris yang berubah 0, server mengembalikan `LOAN_CHANGED`.
 
 ## 12. Tampilan
 

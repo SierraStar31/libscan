@@ -1,5 +1,5 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
-import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 import { PrismaClient } from "../generated/prisma/client";
 
 @Injectable()
@@ -8,13 +8,13 @@ export class PrismaService
   implements OnModuleInit, OnModuleDestroy
 {
   constructor() {
-    const connectionString = process.env.DATABASE_URL;
-    if (!connectionString) {
+    const url = process.env.DATABASE_URL;
+    if (!url) {
       throw new Error(
-        "DATABASE_URL belum diatur. Isi .env dengan connection string PostgreSQL, lalu jalankan npm run db:up.",
+        "DATABASE_URL belum diatur. Isi .env dengan DATABASE_URL=\"file:../documents/be-library/dev.db\".",
       );
     }
-    super({ adapter: new PrismaPg({ connectionString }) });
+    super({ adapter: new PrismaBetterSqlite3({ url }) });
   }
 
   async onModuleInit() {

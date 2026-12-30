@@ -72,8 +72,8 @@ Pengguna: petugas (`STAFF`) dan admin (`ADMIN`). Anggota tidak memiliki akses ke
 
 | ID | Kebutuhan | Story |
 |---|---|---|
-| FR-1 | `GET /admin/copies/:code/qr?format=svg\|png&size=` mengembalikan gambar QR untuk satu eksemplar | US-1 |
-| FR-2 | `POST /admin/copies/qr-batch` dengan `codes` (maksimal 100) mengembalikan SVG QR untuk tiap kode beserta judul dan penulis ringkas untuk label | US-1, US-5 |
+| FR-1 | `GET /qr/:code` mengembalikan gambar QR SVG untuk satu eksemplar | US-1 |
+| FR-2 | `GET /admin/copies?mode=manual&codes=...` mengembalikan daftar eksemplar (kode, status, judul, penulis) untuk disusun menjadi label di halaman cetak | US-1, US-5 |
 | FR-3 | Isi QR persis kode eksemplar (misalnya `BK-000123`), tanpa awalan, tautan, atau data lain | US-7 |
 | FR-4 | QR dibuat dengan tingkat koreksi galat M, margin tenang minimal 4 modul, dan modul hitam di atas latar putih | US-6 |
 | FR-5 | Halaman `/admin/qr-print` memungkinkan memilih eksemplar lewat: satu eksemplar (dari tabel eksemplar), semua eksemplar satu judul, atau semua eksemplar yang `qrPrintedAt` kosong | US-2 |
@@ -108,7 +108,7 @@ flowchart TD
   C -- "satu eksemplar" --> D["Eksemplar dipilih"]
   C -- "satu judul" --> D
   C -- "belum dicetak" --> D
-  D --> E["POST /admin/copies/qr-batch"]
+  D --> E["GET /admin/copies?mode=manual&codes=..."]
   E --> F["Pratinjau lembar A4"]
   F --> G["Tekan Cetak (dialog cetak browser)"]
   G --> H["Tempel stiker pada buku"]
@@ -126,30 +126,20 @@ Satu kolom pada `BookCopy`: `qrPrintedAt DateTime?` (sudah ada pada skema PRD-00
 
 | Method | Path | Isi | Akses |
 |---|---|---|---|
-| GET | `/admin/copies/:code/qr` | Gambar QR satu eksemplar | `STAFF`, `ADMIN` |
-| POST | `/admin/copies/qr-batch` | SVG QR dan label banyak eksemplar | `STAFF`, `ADMIN` |
-| POST | `/admin/copies/mark-printed` | Menandai eksemplar sudah dicetak | `STAFF`, `ADMIN` |
+| GET | `/qr/:code` | Gambar QR satu eksemplar (SVG) | Publik |
+| GET | `/admin/copies` | Daftar eksemplar (mode `unprinted` / `title` / `manual`) | `STAFF`, `ADMIN` |
 | GET | `/admin/copies/unprinted` | Daftar eksemplar yang belum dicetak | `STAFF`, `ADMIN` |
+| POST | `/admin/copies/mark-printed` | Menandai eksemplar sudah dicetak | `STAFF`, `ADMIN` |
 
-**`GET /admin/copies/:code/qr`** — parameter: `format` (`svg` atau `png`, awal `svg`), `size` (piksel untuk PNG, 128 sampai 1024, awal 512). Respons `200` dengan `Content-Type: image/svg+xml` atau `image/png`. Galat: `404 COPY_NOT_FOUND`, `400`.
+**`GET /qr/:code`** — tanpa parameter. Respons `200` `Content-Type: image/svg+xml` dengan `Cache-Control: public, max-age=31536000, immutable`. Lebar tetap 240 px. Kode yang tidak berpola `BK-NNNNNN` ditolak `400 VALIDATION_FAILED`. Gambar tidak memuat data pribadi, jadi boleh publik dan di-cache lama.
 
-**`POST /admin/copies/qr-batch`** — permintaan `{ "codes": ["BK-000124", "BK-000125"] }`, respons `200`:
-```json
-{
-  "items": [
-    { "code": "BK-000124", "status": "AVAILABLE", "title": "Basis Data Lanjut",
-      "author": "A. Pratama", "qrSvg": "<svg ...>...</svg>" }
-  ],
-  "notFound": []
-}
-```
-Galat: `400` (lebih dari 100 kode atau format kode salah).
+**`GET /admin/copies`** — parameter `mode` (`unprinted` | `title` | `manual`), `bookId`, `codes` (daftar kode untuk `manual`); mengembalikan larik hingga 200 baris `{ code, status, book: { title, author } }`.
 
-**`POST /admin/copies/mark-printed`** — permintaan `{ "codes": ["BK-000124", "BK-000125"] }`, respons `200` `{ "updated": 2 }`.
+**`GET /admin/copies/unprinted`** — tanpa parameter; larik hingga 200 baris `{ code, status, book: { title, author } }` untuk `qrPrintedAt: null`.
 
-**`GET /admin/copies/unprinted`** — parameter `bookId` (opsional), `page`, `limit`; respons daftar `{ code, bookTitle, createdAt }`.
+**`POST /admin/copies/mark-printed`** — permintaan `{ "codes": ["BK-000124", "BK-000125"] }`, respons `200` `{ "printed": 2 }`. Kode yang tidak berpola `BK-NNNNNN` diabaikan; bila tidak ada yang valid → `400 VALIDATION_FAILED`.
 
-**Penghasil QR:** pustaka `qrcode` di server (`toString` untuk SVG, `toBuffer` untuk PNG) dengan opsi `errorCorrectionLevel: 'M'`, `margin: 4`.
+**Penghasil QR:** pustaka `qrcode` di server (`toString` SVG) dengan opsi `errorCorrectionLevel: 'M'`, `margin: 4`, `width: 240`. Halaman `/admin/qr-print` menyusun labelnya sendiri di browser.
 
 ## 12. Tampilan
 
@@ -186,8 +176,8 @@ Galat: `400` (lebih dari 100 kode atau format kode salah).
 | ID | Kategori | Kebutuhan | Target |
 |---|---|---|---|
 | NFR-1 | Keterbacaan | Pemindaian QR tercetak | ≥ 95% berhasil pada tiga perangkat uji (jarak 10 sampai 30 cm, cahaya biasa) |
-| NFR-2 | Performa | `POST /admin/copies/qr-batch` untuk 100 kode | ≤ 2 detik |
-| NFR-3 | Performa | `GET /admin/copies/:code/qr` | ≤ 200 ms p95 |
+| NFR-2 | Performa | `GET /admin/copies?mode=manual` untuk 100 kode | ≤ 2 detik |
+| NFR-3 | Performa | `GET /qr/:code` | ≤ 200 ms p95 |
 | NFR-4 | Keamanan | Hanya `STAFF` dan `ADMIN` | Anggota mendapat 403 |
 | NFR-5 | Privasi | Isi QR hanya kode | 0 data lain |
 | NFR-6 | Kualitas cetak | Ukuran QR tercetak dan margin tenang | ≥ 20 mm dan ≥ 4 modul |

@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { payFineAction, type PayFineState } from "@/lib/actions/admin";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { http, toApiError } from "@/lib/http";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -23,13 +24,35 @@ export function PayFineButton({
   type: "LATE" | "LOST";
   amount: number;
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [state, formAction, pending] = useActionState<PayFineState, FormData>(
-    payFineAction,
-    {},
-  );
+  const [note, setNote] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
 
   const typeLabel = type === "LATE" ? "keterlambatan" : "buku hilang";
+
+  async function submit() {
+    setPending(true);
+    setError(null);
+    try {
+      const response = await http.post<{ ok: true; canBorrow: boolean; remaining: string }>(
+        `/fines/${fineId}/pay`,
+        { note },
+      );
+      setSuccess(
+        response.data.canBorrow
+          ? "Lunas. Anggota ini sekarang dapat meminjam"
+          : `Masih ada kewajiban lain: ${response.data.remaining}`,
+      );
+      router.refresh();
+    } catch (err) {
+      setError(toApiError(err).message);
+    } finally {
+      setPending(false);
+    }
+  }
 
   return (
     <>
@@ -46,12 +69,13 @@ export function PayFineButton({
             <Button variant="secondary" onClick={() => setOpen(false)}>
               Batal
             </Button>
-            <form action={formAction}>
-              <input type="hidden" name="fineId" value={fineId} />
-              <Button type="submit" disabled={pending || Boolean(state.success)}>
-                {pending ? "Memproses..." : "Terima"}
-              </Button>
-            </form>
+            <Button
+              type="button"
+              onClick={() => void submit()}
+              disabled={pending || Boolean(success)}
+            >
+              {pending ? "Memproses..." : "Terima"}
+            </Button>
           </>
         }
       >
@@ -67,15 +91,16 @@ export function PayFineButton({
             </label>
             <Textarea
               id={`note-${fineId}`}
-              name="note"
               rows={2}
               maxLength={200}
               className="mt-1.5"
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
             />
           </div>
 
-          {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
-          {state.success ? <Alert tone="success">{state.success}</Alert> : null}
+          {error ? <Alert tone="danger">{error}</Alert> : null}
+          {success ? <Alert tone="success">{success}</Alert> : null}
         </div>
       </Dialog>
     </>

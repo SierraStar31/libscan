@@ -1,4 +1,4 @@
-const TIMEZONE = process.env.APP_TIMEZONE ?? "Asia/Makassar";
+import { TIMEZONE } from "./format";
 
 function zonedParts(date: Date) {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -49,8 +49,4 @@ export function endOfDayInZone(date: Date, addDays = 0) {
 
 export function addDays(date: Date, days: number) {
   return new Date(date.getTime() + days * 86_400_000);
-}
-
-export function isPast(date: Date) {
-  return date.getTime() < Date.now();
 }

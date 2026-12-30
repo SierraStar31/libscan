@@ -7,13 +7,6 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "db:up": "docker start postgres pgadmin",
-    "db:down": "docker stop postgres pgadmin",
-    "db:migrate": "prisma migrate dev",
-    "db:generate": "prisma generate",
-    "db:seed": "prisma db seed",
-    "db:studio": "prisma studio",
-    "db:reset": "prisma migrate reset --force && prisma db seed",
     "audit:360": "node scripts/audit-360.mjs",
     "audit:keyboard": "node scripts/audit-keyboard.mjs",
     "test": "tsx --test \"lib/__tests__/*.test.ts\"",
@@ -21,9 +14,13 @@
     "snapshots:serve": "python3 -m http.server 4173 -d ./ui-snapshots"
   },
   "dependencies": {
-    "@prisma/adapter-pg": "^7.10.1",
-    "@prisma/client": "^7.10.1",
+    "@base-ui/react": "^1.10.0",
+    "@hookform/resolvers": "^7.1.0",
+    "@tabler/icons-react": "^3.64.0",
+    "axios": "^1.23.0",
     "bcryptjs": "^3.0.3",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
     "jose": "^6.3.1",
     "jsqr": "^1.4.0",
     "next": "16.5.1",
@@ -31,7 +28,10 @@
     "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-hook-form": "^7.94.0",
+    "tw-animate-css": "^1.5.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
@@ -43,7 +43,6 @@
     "dotenv": "^18.0.10",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
-    "prisma": "^7.10.1",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.16",
     "typescript": "^5"

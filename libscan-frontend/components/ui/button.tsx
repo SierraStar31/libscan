@@ -15,7 +15,7 @@ const variants: Record<ButtonVariant, string> = {
   secondary:
     "border border-line bg-paper text-ink hover:bg-surface active:bg-brand-50",
   ghost: "text-ink-soft hover:bg-surface hover:text-ink",
-  danger: "bg-danger text-white hover:bg-[#981d13] active:bg-[#7d180f]",
+  danger: "bg-danger text-white hover:bg-danger-hover active:bg-danger-active",
   // Dipakai di atas bidang maroon.
   inverse: "bg-white text-brand-800 hover:bg-brand-50 active:bg-brand-100",
   onDark: "border border-white/30 text-white hover:bg-white/10 active:bg-white/15",

@@ -84,7 +84,7 @@ Pengguna: admin (`ADMIN`) saja. Petugas dan anggota mendapat 403 pada seluruh en
 | FR-6 | `PATCH /admin/users/:id/status` mengubah status antara `ACTIVE` dan `INACTIVE` | US-3, US-4 |
 | FR-7 | Admin tidak dapat mengubah peran atau status akunnya sendiri | US-5 |
 | FR-8 | Peran admin terakhir yang `ACTIVE` tidak dapat diturunkan dan tidak dapat dinonaktifkan; harus tersisa minimal satu admin aktif | US-5 |
-| FR-9 | Mengaktifkan kembali akun (`INACTIVE` ke `ACTIVE`) hanya diizinkan bila `emailVerifiedAt` terisi (untuk `MEMBER`) atau akun adalah `STAFF` atau `ADMIN`; akun anggota `INACTIVE` yang belum pernah terverifikasi ditolak dengan 409 `MEMBER_NOT_VERIFIED` | US-4 |
+| FR-9 | Mengaktifkan kembali akun (`INACTIVE` ke `ACTIVE`) hanya diizinkan bila `emailVerifiedAt` terisi (untuk `MEMBER`) atau akun adalah `STAFF` atau `ADMIN`; akun anggota `INACTIVE` yang belum pernah terverifikasi ditolak 400 `VALIDATION_FAILED` | US-4 |
 | FR-10 | Akun `PENDING` dapat dinonaktifkan tetapi tidak dapat diubah menjadi `ACTIVE` oleh admin; aktivasinya hanya lewat link verifikasi email (F-01) | US-3 |
 | FR-11 | Perubahan peran atau status berlaku pada permintaan berikutnya karena guard memuat akun dari database pada setiap permintaan (FR-8 PRD-002) | US-7 |
 | FR-12 | Tidak ada endpoint penghapusan akun; riwayat pinjaman, denda, dan jejak tindakan tetap terhubung ke akun yang dinonaktifkan | US-8 |
@@ -158,13 +158,13 @@ Tabel: `User` (lihat PRD-001 dan PRD-002). Tidak ada kolom baru.
 { "name": "Budi Santoso", "email": "budi@perpustakaan.example.ac.id",
   "password": "buku12345", "role": "STAFF" }
 ```
-Respons `201`: `{ "user": { "id": "u9...", "name": "Budi Santoso", "role": "STAFF", "status": "ACTIVE" } }` (password tidak pernah dikembalikan). Galat: `400 VALIDATION_FAILED`, `409 EMAIL_ALREADY_USED`, `403`.
+Respons `201`: `{ "success": "Akun dibuat. Berikan email dan password awal kepada yang bersangkutan; ..." }` (password tidak pernah dikembalikan). Galat: `400 VALIDATION_FAILED` (termasuk email yang sudah dipakai, dengan `errors.email`), `403`.
 
-**`PATCH /admin/users/:id/role`** — permintaan `{ "role": "ADMIN" }`, respons `200` `{ "user": { "id", "role" } }`. Galat: `409 CANNOT_CHANGE_SELF`, `409 LAST_ADMIN`, `404 USER_NOT_FOUND`, `400`.
+**`PATCH /admin/users/:id/role`** — permintaan `{ "role": "ADMIN" }`, respons `200` `{ "success": "Peran diperbarui" }`. Galat: `409 CANNOT_CHANGE_SELF`, `409 LAST_ADMIN`, `404 NOT_FOUND`, `400`.
 
-**`PATCH /admin/users/:id/status`** — permintaan `{ "status": "INACTIVE" }`, respons `200`. Galat: `409 CANNOT_CHANGE_SELF`, `409 LAST_ADMIN`, `409 MEMBER_NOT_VERIFIED`, `409 INVALID_STATUS_TRANSITION` (misalnya `PENDING` ke `ACTIVE`), `404`, `400`.
+**`PATCH /admin/users/:id/status`** — permintaan `{ "status": "INACTIVE" }`, respons `200` `{ "success": "Status diperbarui" }`. Galat: `409 CANNOT_CHANGE_SELF`, `409 LAST_ADMIN`, `400 VALIDATION_FAILED` (misalnya `PENDING` ke `ACTIVE`, atau anggota yang belum memverifikasi email), `404 NOT_FOUND`.
 
-**Pengamanan admin terakhir:** perubahan peran atau status admin dijalankan dalam transaksi yang mengunci baris admin aktif (`SELECT ... FOR UPDATE`) lalu menghitung jumlah admin aktif sebelum dan sesudah perubahan; bila hasilnya nol, transaksi dibatalkan dengan `LAST_ADMIN`.
+**Pengamanan admin terakhir:** sebelum mengubah peran atau status admin, server menghitung jumlah admin aktif lain (`otherActiveAdmins`); bila nol, permintaan ditolak `LAST_ADMIN`. (SQLite tidak punya `SELECT ... FOR UPDATE`; pemeriksaan dan penulisan berjalan berurutan di satu proses.)
 
 **Data awal:** skrip `prisma/seed.ts` membuat admin bila belum ada admin, dari `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, dan `SEED_ADMIN_NAME`; password di-hash bcrypt.
 
@@ -183,14 +183,14 @@ Dapat dipakai di laptop dan HP; tabel menjadi kartu di layar sempit.
 
 | Kasus | Perilaku |
 |---|---|
-| Email sudah dipakai akun lain | 409 `EMAIL_ALREADY_USED` |
+| Email sudah dipakai akun lain | 400 `VALIDATION_FAILED` dengan `errors.email` |
 | Peran yang dikirim `MEMBER` pada pembuatan akun | 400 (pembuatan hanya untuk `STAFF` atau `ADMIN`) |
 | Password tidak memenuhi aturan | 400 pada kolom password |
 | Admin mengubah peran atau menonaktifkan dirinya | 409 `CANNOT_CHANGE_SELF` |
 | Menurunkan atau menonaktifkan admin aktif terakhir | 409 `LAST_ADMIN` |
 | Dua admin saling menurunkan bersamaan hingga tidak tersisa admin | Penguncian transaksi: yang kedua ditolak `LAST_ADMIN` |
-| Mengaktifkan akun `PENDING` | 409 `INVALID_STATUS_TRANSITION` |
-| Mengaktifkan anggota `INACTIVE` yang belum pernah terverifikasi | 409 `MEMBER_NOT_VERIFIED` |
+| Mengaktifkan akun `PENDING` | 400 `VALIDATION_FAILED` |
+| Mengaktifkan anggota `INACTIVE` yang belum pernah terverifikasi | 400 `VALIDATION_FAILED` |
 | Menonaktifkan anggota yang punya pinjaman aktif | Diizinkan; pinjaman tetap dapat dikembalikan petugas; denda tetap dapat dilunasi |
 | Menonaktifkan petugas yang sedang login | Permintaan berikutnya petugas itu 401; dialihkan ke login |
 | Menurunkan petugas menjadi anggota saat sesinya aktif | Permintaan ke fitur petugas berikutnya 403 |
@@ -258,8 +258,8 @@ Diperhatikan: perubahan peran admin (kejadian jarang dan sensitif).
 | TC-8 | Admin mengubah peran dan status dirinya | 409 `CANNOT_CHANGE_SELF` | AC-5 |
 | TC-9 | Turunkan atau nonaktifkan admin aktif terakhir | 409 `LAST_ADMIN` | AC-6 |
 | TC-10 | Dua admin saling menurunkan bersamaan | Tepat satu berhasil; tetap ada satu admin aktif | AC-6 |
-| TC-11 | Aktifkan akun `PENDING` | 409 `INVALID_STATUS_TRANSITION` | AC-7 |
-| TC-12 | Aktifkan anggota `INACTIVE` yang belum pernah terverifikasi | 409 `MEMBER_NOT_VERIFIED` | AC-7 |
+| TC-11 | Aktifkan akun `PENDING` | 400 `VALIDATION_FAILED` | AC-7 |
+| TC-12 | Aktifkan anggota `INACTIVE` yang belum pernah terverifikasi | 400 `VALIDATION_FAILED` | AC-7 |
 | TC-13 | Aktifkan kembali anggota yang dulu terverifikasi | `ACTIVE`; dapat login | AC-8 |
 | TC-14 | Nonaktifkan anggota dengan pinjaman aktif dan denda | Pinjaman tetap dapat dikembalikan; denda tetap dapat dilunasi | AC-9 |
 | TC-15 | Riwayat setelah akun dinonaktifkan | Tetap tampil dengan lencana Nonaktif; `returnedById` utuh | AC-9 |

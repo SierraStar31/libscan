@@ -76,18 +76,18 @@ Pengguna: petugas (`STAFF`) dan admin (`ADMIN`). Anggota melihat dendanya sendir
 | ID | Kebutuhan | Story |
 |---|---|---|
 | FR-1 | `GET /fines` mengembalikan daftar denda berpaginasi (awal 20, maksimal 100) dengan anggota (nama, NIM), jenis, nominal, judul buku, tanggal dibuat, status bayar, dan waktu serta petugas pelunasan bila ada | US-1, US-2 |
-| FR-2 | Filter: `paid` (`true` atau `false`), `type` (`LATE` atau `LOST`), `q` (NIM awalan atau nama, tanpa peka huruf besar-kecil), `createdFrom` dan `createdTo` | US-1 |
+| FR-2 | Filter: `paid` (`paid` | `unpaid` | `all`, awal `unpaid`), `type` (`LATE` atau `LOST`), `q` (NIM awalan atau nama, tanpa peka huruf besar-kecil) | US-1 |
 | FR-3 | Urutan awal: belum lunas lebih dulu, kemudian terlama dibuat | US-1 |
 | FR-4 | `GET /fines/summary` mengembalikan total nominal belum lunas, jumlah denda belum lunas, jumlah anggota yang berdenda, dan total yang dilunasi 7 hari terakhir | US-4 |
 | FR-5 | `POST /fines/:id/pay` menandai denda lunas: `paid` true, `paidAt` sekarang, `paidById` petugas pemanggil, `note` opsional (maksimal 200 karakter) | US-3 |
-| FR-6 | Pelunasan memakai pembaruan bersyarat (`paid = false`); bila 0 baris berubah, respons 409 `FINE_ALREADY_PAID` | US-3 |
+| FR-6 | Pelunasan memakai pembaruan bersyarat (`paid = false`); bila 0 baris berubah, respons 409 `ALREADY_PAID` | US-3 |
 | FR-7 | Dialog konfirmasi sebelum pelunasan menampilkan nama dan NIM anggota, jenis, judul, nominal, dan kalimat "Terima Rp X tunai dari <nama>?" | US-3 |
 | FR-8 | Nominal denda tidak dapat diubah lewat API apa pun; tidak ada endpoint pengubah nominal | US-7 |
 | FR-9 | Setelah pelunasan, `GET /loans/me/summary` dan pemeriksaan syarat meminjam (F-04) langsung mencerminkan perubahan (tanpa cache) | US-5 |
 | FR-10 | Halaman `/admin/fines`: kartu ringkasan, kolom pencarian, tab Belum lunas, Lunas, Semua, tabel, dan tombol Tandai Lunas per baris yang belum lunas | US-1 |
 | FR-11 | Setelah berhasil, baris berubah menjadi lunas dengan keterangan petugas dan waktu, dan ringkasan diperbarui | US-3 |
 | FR-12 | Pada kartu anggota di pencarian, ditampilkan total denda belum lunas anggota tersebut untuk memudahkan penagihan beberapa denda sekaligus | US-2 |
-| FR-13 | Tombol "Lunasi semua" untuk satu anggota: dialog menampilkan total, lalu `POST /fines/pay-all` untuk anggota tersebut melunasi semua denda belum lunasnya dalam satu transaksi | US-3 |
+| FR-13 | Tombol "Lunasi semua" untuk satu anggota: dialog menampilkan total, lalu `POST /fines/user/:userId/pay-all` melunasi semua denda belum lunas anggota tersebut dalam satu transaksi | US-3 |
 | FR-14 | Hanya `STAFF` dan `ADMIN` yang dapat memanggil endpoint ini | US-6 |
 
 ## 9. Aturan Bisnis
@@ -110,7 +110,7 @@ Pengguna: petugas (`STAFF`) dan admin (`ADMIN`). Anggota melihat dendanya sendir
 |---|---|
 | Rina punya denda Rp4.000 (`LATE`) dan Rp85.000 (`LOST`); membayar Rp4.000 | Hanya `LATE` dilunasi; total belum lunas Rp85.000; Rina tetap tidak bisa meminjam |
 | Rina melunasi semuanya dan tidak punya pinjaman terlambat | Dapat meminjam lagi seketika |
-| Denda sudah lunas ditekan lagi | 409 `FINE_ALREADY_PAID` |
+| Denda sudah lunas ditekan lagi | 409 `ALREADY_PAID` |
 
 ## 10. Alur
 
@@ -139,16 +139,16 @@ Tabel `Fine` (lihat PRD-005): `id`, `type`, `amount`, `paid`, `paidAt`, `paidByI
 | GET | `/fines` | Daftar denda | `STAFF`, `ADMIN` |
 | GET | `/fines/summary` | Ringkasan | `STAFF`, `ADMIN` |
 | POST | `/fines/:id/pay` | Melunasi satu denda | `STAFF`, `ADMIN` |
-| POST | `/fines/pay-all` | Melunasi semua denda belum lunas satu anggota | `STAFF`, `ADMIN` |
+| POST | `/fines/user/:userId/pay-all` | Melunasi semua denda belum lunas satu anggota | `STAFF`, `ADMIN` |
 
-**`GET /fines`** — parameter: `paid`, `type`, `q`, `createdFrom`, `createdTo`, `page`, `limit`. Item:
+**`GET /fines`** — parameter: `paid`, `type`, `q`, `page`, `limit` (awal 20, maks 100). Item:
 ```json
 {
   "id": "f3a1...", "type": "LATE", "amount": 4000, "paid": false,
   "createdAt": "2026-12-25T03:10:00.000Z",
-  "member": { "id": "u1...", "name": "Rina Aulia", "nim": "2412005", "unpaidTotal": 89000 },
-  "book": { "title": "Basis Data Lanjut" },
-  "paidAt": null, "paidBy": null
+  "loan": { "id": "c9d0...", "user": { "id": "u1...", "name": "Rina Aulia", "nim": "2412005" },
+            "copy": { "book": { "title": "Basis Data Lanjut" } } },
+  "note": null, "paidAt": null, "paidBy": null
 }
 ```
 
@@ -159,15 +159,13 @@ Tabel `Fine` (lihat PRD-005): `id`, `type`, `amount`, `paid`, `paidAt`, `paidByI
 
 **`POST /fines/:id/pay`** — permintaan `{ "note": "Dibayar tunai" }` (opsional), respons `200`:
 ```json
-{ "fine": { "id": "f3a1...", "paid": true, "paidAt": "2026-12-26T01:05:00.000Z",
-            "paidBy": { "name": "Pak Budi" }, "amount": 4000 },
-  "member": { "unpaidTotal": 85000, "canBorrow": false } }
+{ "ok": true, "canBorrow": false, "remaining": "Masih ada denda belum lunas" }
 ```
-`canBorrow` memberi tahu petugas apakah anggota sudah memenuhi syarat meminjam (tidak ada denda belum lunas dan tidak ada pinjaman terlambat).
+`canBorrow` memberi tahu petugas apakah anggota sudah memenuhi syarat meminjam (tidak ada denda belum lunas dan tidak ada pinjaman terlambat); `remaining` berisi alasannya bila belum memenuhi.
 
-**`POST /fines/pay-all`** — permintaan `{ "userId": "u1...", "expectedTotal": 89000 }`; server memeriksa total sebenarnya sama dengan `expectedTotal` (agar petugas tidak melunasi nominal berbeda dari yang ia lihat) dan melunasi semuanya dalam satu transaksi. Respons `200` `{ "paidCount": 2, "paidTotal": 89000 }`. Galat `409 TOTAL_CHANGED` bila total sudah berbeda.
+**`POST /fines/user/:userId/pay-all`** — permintaan `{ "note": "Dibayar tunai" }` (opsional); server melunasi semua denda belum lunas anggota itu dalam satu transaksi. Respons `200` `{ "ok": true, "count": 2 }`.
 
-Galat umum: `400`, `404 FINE_NOT_FOUND`, `409 FINE_ALREADY_PAID`, `409 TOTAL_CHANGED`, `403`.
+Galat umum: `400`, `404 NOT_FOUND`, `409 ALREADY_PAID`, `403`.
 
 ## 12. Tampilan
 
@@ -185,12 +183,12 @@ Keadaan: memuat, kosong ("Tidak ada denda"), gagal. Dapat dipakai di HP dan lapt
 
 | Kasus | Perilaku |
 |---|---|
-| Denda sudah lunas | 409 `FINE_ALREADY_PAID` |
+| Denda sudah lunas | 409 `ALREADY_PAID` |
 | Klik ganda atau dua petugas menekan bersamaan | Satu berhasil, yang lain 409; satu catatan pelunasan |
 | ID tidak ada | 404 |
 | Catatan lebih dari 200 karakter | 400 |
 | Anggota yang dendanya dilunasi sudah `INACTIVE` | Pelunasan tetap diproses |
-| Total anggota berubah antara dialog dan klik "Lunasi semua" | 409 `TOTAL_CHANGED`; dialog diperbarui |
+| Denda baru muncul antara dialog dan klik "Lunasi semua" | Denda itu ikut terlunasi; petugas melihat jumlah akhir di pesan |
 | Anggota tanpa denda | Pencarian menampilkan "Tidak ada denda" |
 | Pelunasan salah orang | Tidak dapat dibatalkan pada versi ini; koreksi lewat admin di basis data dan dicatat sebagai risiko |
 | Denda dari judul yang sudah tersembunyi | Tetap tampil dengan judulnya |
@@ -218,7 +216,7 @@ Keadaan: memuat, kosong ("Tidak ada denda"), gagal. Dapat dipakai di HP dan lapt
 | Petugas menghapus denda sendiri atau teman tanpa jejak | Setiap pelunasan mencatat `paidById` dan `paidAt`; nominal tidak dapat diubah; keringanan ditunda |
 | Melunasi denda yang salah akibat salah klik | Dialog konfirmasi dengan nama dan nominal (FR-7) |
 | Pelunasan ganda | Pembaruan bersyarat (FR-6) |
-| Manipulasi lewat permintaan `pay-all` | Server menghitung ulang total dan memeriksa `expectedTotal` |
+| Manipulasi lewat permintaan `pay-all` | Server menghitung sendiri daftar denda belum lunas milik `userId`; hanya denda milik anggota itu yang dilunasi |
 | Anggota melunasi sendiri | Penjaga peran (NFR-5) |
 
 **Privasi:** daftar memuat nama, NIM, dan utang denda anggota; hanya terlihat oleh petugas dan admin dan tidak ditulis ke log.
@@ -231,7 +229,7 @@ Keadaan: memuat, kosong ("Tidak ada denda"), gagal. Dapat dipakai di HP dan lapt
 | Pelunasan massal | ID anggota, jumlah denda, total |
 | Pelunasan ditolak | ID denda, kode alasan |
 
-Diperhatikan: total denda belum lunas dari waktu ke waktu (lewat F-15) dan penolakan `FINE_ALREADY_PAID` yang berulang.
+Diperhatikan: total denda belum lunas dari waktu ke waktu (lewat F-15) dan penolakan `ALREADY_PAID` yang berulang.
 
 ## 17. Strategi Pengujian dan Test Case
 
@@ -256,7 +254,7 @@ Diperhatikan: total denda belum lunas dari waktu ke waktu (lewat F-15) dan penol
 | TC-10 | Lunasi denda sementara masih ada pinjaman terlambat | `canBorrow` false dengan penjelasan | AC-8 |
 | TC-11 | Anggota dengan dua denda: lunasi satu | Total belum lunas berkurang sebesar nominal itu | AC-9 |
 | TC-12 | "Lunasi semua" dengan total benar | Semua lunas dalam satu transaksi | AC-10 |
-| TC-13 | "Lunasi semua" setelah denda baru muncul | 409 `TOTAL_CHANGED`; tidak ada yang berubah | AC-10 |
+| TC-13 | "Lunasi semua" setelah denda baru muncul | Terlunasi semua; jumlah di pesan sesuai | AC-10 |
 | TC-14 | Simulasi galat di tengah pelunasan massal | Tidak ada yang berubah | AC-10 |
 | TC-15 | Catatan 201 karakter | 400 | AC-11 |
 | TC-16 | Anggota memanggil endpoint | 403 | AC-12 |
@@ -277,7 +275,7 @@ Diperhatikan: total denda belum lunas dari waktu ke waktu (lewat F-15) dan penol
 | AC-7 | Nominal tidak dapat diubah | FR-8, BR-2, G-4 |
 | AC-8 | Pelunasan langsung memengaruhi kelayakan meminjam | FR-9, BR-6, G-5 |
 | AC-9 | Total belum lunas per anggota benar | FR-12 |
-| AC-10 | Pelunasan massal memeriksa total dan bersifat atomik | FR-13, NFR-4 |
+| AC-10 | Pelunasan massal melunasi semua denda belum lunas anggota itu dalam satu transaksi | FR-13, NFR-4 |
 | AC-11 | Catatan melebihi batas ditolak | BR-9 |
 | AC-12 | Hanya `STAFF` dan `ADMIN` | FR-14, G-6 |
 | AC-13 | Waktu respons memenuhi target | NFR-1, NFR-2 |
@@ -317,7 +315,7 @@ Diperhatikan: total denda belum lunas dari waktu ke waktu (lewat F-15) dan penol
 | K-1 | Pembayaran sebagian | Tidak; pelunasan penuh |
 | K-2 | Pembatalan pelunasan | Ditunda |
 | K-3 | Keringanan denda | Ditunda |
-| K-4 | Pelunasan massal per anggota | Ada, dengan pemeriksaan `expectedTotal` |
+| K-4 | Pelunasan massal per anggota | Ada, per anggota lewat `POST /fines/user/:userId/pay-all` |
 | K-5 | Bukti pembayaran | Ditunda |
 | K-6 | Pencatatan penerima | Petugas dari token |
 

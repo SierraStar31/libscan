@@ -79,10 +79,10 @@ Pengguna: petugas (`STAFF`) dan admin (`ADMIN`). Admin melihat tambahan kartu an
 | FR-4 | Kartu **Denda**: total nominal belum lunas, jumlah denda belum lunas, anggota berdenda, dilunasi 7 hari terakhir | US-3 |
 | FR-5 | Kartu **Reservasi**: jumlah `WAITING`, jumlah `READY`, dan jumlah `READY` yang hangus dalam 24 jam | US-1 |
 | FR-6 | Kartu **Anggota** (khusus admin): anggota `ACTIVE`, `PENDING`, `INACTIVE`, dan pendaftar baru 7 hari terakhir | US-7 |
-| FR-7 | `GET /admin/dashboard/attention` mengembalikan daftar perlu perhatian: 5 pinjaman terlambat terlama, 5 pinjaman jatuh tempo hari ini, dan 5 reservasi `READY` yang paling segera hangus | US-2 |
-| FR-8 | `GET /admin/dashboard/top-books?range=7d\|30d\|90d&limit=` mengembalikan buku terpopuler berdasarkan jumlah pinjaman dalam periode | US-4 |
-| FR-9 | `GET /admin/dashboard/most-reserved` mengembalikan judul dengan reservasi `WAITING` terbanyak beserta jumlah eksemplar beredarnya | US-4 |
-| FR-10 | `GET /admin/dashboard/trend?range=7d\|30d\|90d` mengembalikan jumlah peminjaman dan pengembalian per hari (zona waktu kampus) dengan hari tanpa data bernilai 0 | US-5 |
+| FR-7 | Bidang `attention` pada `GET /admin/dashboard/summary` memuat daftar perlu perhatian: 5 pinjaman terlambat terlama, 5 pinjaman jatuh tempo hari ini, dan 5 reservasi `READY` yang paling segera hangus | US-2 |
+| FR-8 | Bidang `topBooks` pada `GET /admin/dashboard/summary?period=7\|30\|90` memuat 10 buku terpopuler berdasarkan jumlah pinjaman dalam periode | US-4 |
+| FR-9 | Bidang `mostReserved` pada `GET /admin/dashboard/summary` memuat judul dengan reservasi `WAITING` terbanyak beserta jumlah eksemplarnya | US-4 |
+| FR-10 | Bidang `trend` pada `GET /admin/dashboard/summary?period=7\|30\|90` memuat jumlah peminjaman dan pengembalian per hari (zona waktu kampus) dengan hari tanpa data bernilai 0 | US-5 |
 | FR-11 | Setiap kartu dan baris daftar menautkan ke halaman terkait dengan filter yang sesuai (misalnya kartu Terlambat ke `/admin/loans?overdue=true`) | US-6 |
 | FR-12 | Pemilih periode memengaruhi buku terpopuler dan tren; periode awal 30 hari | US-4 |
 | FR-13 | Tombol Muat ulang dan keterangan "Diperbarui pukul HH.MM" | US-1 |
@@ -109,11 +109,11 @@ Pengguna: petugas (`STAFF`) dan admin (`ADMIN`). Admin melihat tambahan kartu an
 ```mermaid
 flowchart TD
   A["Petugas atau admin masuk"] --> B["Dialihkan ke /admin/dashboard"]
-  B --> C["Muat paralel: summary, attention, top-books, most-reserved, trend"]
+  B --> C["GET /admin/dashboard/summary?period="]
   C --> D["Tampilkan kartu, daftar perlu perhatian, grafik"]
   D --> E{"Klik apa?"}
   E -- "kartu atau baris" --> F["Halaman rinci dengan filter (F-12, F-13, F-10, F-16)"]
-  E -- "ganti periode" --> G["Muat ulang top-books dan trend"]
+  E -- "ganti periode" --> G["Muat ulang summary"]
   E -- "Muat ulang" --> C
 ```
 
@@ -125,13 +125,11 @@ Tidak ada tabel baru; kueri agregat pada `Book`, `BookCopy`, `Loan`, `Fine`, `Re
 
 | Method | Path | Isi | Akses |
 |---|---|---|---|
-| GET | `/admin/dashboard/summary` | Angka kartu | `STAFF`, `ADMIN` |
-| GET | `/admin/dashboard/attention` | Daftar perlu perhatian | `STAFF`, `ADMIN` |
-| GET | `/admin/dashboard/top-books` | Buku terpopuler | `STAFF`, `ADMIN` |
-| GET | `/admin/dashboard/most-reserved` | Judul paling banyak diantre | `STAFF`, `ADMIN` |
-| GET | `/admin/dashboard/trend` | Tren harian | `STAFF`, `ADMIN` |
+| GET | `/admin/dashboard/summary` | Semua angka dashboard dalam satu respons | `STAFF`, `ADMIN` |
 
-**`GET /admin/dashboard/summary`**
+Satu endpoint menggantikan lima endpoint terpisah: halaman dashboard dimuat sekali, dan tiap bagian dirender dari kunci yang sama.
+
+**`GET /admin/dashboard/summary`** — parameter `period` (`7`, `30`, `90`; awal 7) dan `includeMembers` (diabaikan; bagian anggota selalu mengikuti peran pemanggil).
 ```json
 {
   "generatedAt": "2026-12-14T02:30:00.000Z",
@@ -139,28 +137,21 @@ Tidak ada tabel baru; kueri agregat pada `Book`, `BookCopy`, `Loan`, `Fine`, `Re
   "circulation": { "activeLoans": 42, "overdue": 6, "dueToday": 3, "borrowedToday": 5, "returnedToday": 8 },
   "fines": { "unpaidTotal": 215000, "unpaidCount": 14, "membersWithUnpaid": 11, "paidLast7DaysTotal": 96000 },
   "reservations": { "waiting": 7, "ready": 3, "readyExpiringIn24h": 1 },
-  "members": { "active": 480, "pending": 21, "inactive": 3, "newLast7Days": 17 }
+  "members": { "active": 480, "pending": 21, "inactive": 3, "newLast7Days": 17 },
+  "attention": {
+    "overdue": [ { "id": "c9d0...", "member": "Rina Aulia", "nim": "2412005",
+                   "title": "Basis Data Lanjut", "daysLate": 9, "estimatedFine": 9000 } ],
+    "dueToday": [ { "id": "...", "member": "...", "nim": "...", "title": "..." } ],
+    "expiring": [ { "id": "...", "title": "...", "expiresAt": "..." } ]
+  },
+  "trend": [ { "date": "2026-11-15", "borrowed": 6, "returned": 4 } ],
+  "topBooks": [ { "title": "...", "author": "...", "count": 14 } ],
+  "mostReserved": [ { "bookId": "...", "title": "...", "waiting": 5, "copies": 2 } ]
 }
 ```
-Bidang `members` hanya ada untuk `ADMIN`.
+`trend` memuat `period` titik hari (zona waktu kampus). `topBooks` diambil 10 teratas. `members` bernilai `null` untuk `STAFF` dan hanya berisi angka untuk `ADMIN` (FR-15).
 
-**`GET /admin/dashboard/attention`**
-```json
-{
-  "overdueOldest": [ { "loanId": "c9d0...", "member": "Rina Aulia", "nim": "2412005",
-                       "title": "Basis Data Lanjut", "daysLate": 9, "estimatedFine": 9000 } ],
-  "dueToday": [ { "loanId": "...", "member": "...", "title": "..." } ],
-  "reservationsExpiring": [ { "reservationId": "...", "title": "...", "expiresAt": "..." } ]
-}
-```
-
-**`GET /admin/dashboard/top-books`** → `[{ "bookId": "...", "title": "...", "author": "...", "loanCount": 14 }, ...]` (awal `limit` 10, maksimal 20).
-
-**`GET /admin/dashboard/most-reserved`** → `[{ "bookId": "...", "title": "...", "waiting": 5, "copiesInCirculation": 2 }, ...]`.
-
-**`GET /admin/dashboard/trend`** → `{ "range": "30d", "points": [ { "date": "2026-11-15", "borrowed": 6, "returned": 4 }, ... ] }`.
-
-Galat: `400` (parameter `range` tidak valid), `403`.
+Galat: `403`.
 
 ## 12. Tampilan
 
@@ -179,7 +170,7 @@ Tata letak: laptop menampilkan kartu dalam satu baris; HP menumpuk menjadi satu 
 | Kasus | Perilaku |
 |---|---|
 | Belum ada data (instalasi baru) | Semua angka 0; grafik menampilkan garis datar; daftar kosong dengan teks penjelas |
-| `range` tidak valid | 400 |
+| `period` tidak valid | Diabaikan; dipakai 7 |
 | Satu endpoint gagal | Bagian itu menampilkan galat; yang lain tetap tampil |
 | Judul dihapus (soft delete) yang masih punya pinjaman | Tidak dihitung di "judul aktif"; tetap muncul pada riwayat pinjaman |
 | Anggota `INACTIVE` dengan pinjaman terlambat | Tetap dihitung pada pinjaman terlambat |
@@ -242,7 +233,7 @@ Log permintaan biasa. Diperhatikan: waktu respons endpoint dashboard dan kegagal
 | TC-9 | Judul paling banyak diantre | Sesuai jumlah `WAITING` | AC-7 |
 | TC-10 | Tren 30 hari | 30 titik; hari kosong bernilai 0; pengelompokan zona kampus | AC-8 |
 | TC-11 | Instalasi kosong | Semua 0 dan keadaan kosong | AC-9 |
-| TC-12 | `range=abc` | 400 | AC-10 |
+| TC-12 | `period=abc` | Diabaikan, dipakai 7 | AC-10 |
 | TC-13 | Matikan satu endpoint | Bagian itu gagal; lainnya tampil | AC-11 |
 | TC-14 | Petugas memanggil summary | Tanpa bidang `members` | AC-12 |
 | TC-15 | Admin memanggil summary | Dengan bidang `members` | AC-12 |

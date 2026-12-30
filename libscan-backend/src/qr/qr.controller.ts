@@ -2,7 +2,7 @@ import { BadRequestException, Controller, Get, Param, Res } from "@nestjs/common
 import type { Response } from "express";
 import * as QRCode from "qrcode";
 
-@Controller("api/qr")
+@Controller("qr")
 export class QrController {
   @Get(":code")
   async qr(@Param("code") code: string, @Res() res: Response) {

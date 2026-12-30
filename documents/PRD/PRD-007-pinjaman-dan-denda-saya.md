@@ -115,8 +115,8 @@ flowchart TD
   B --> C["Tampilkan ringkasan dan spanduk"]
   C --> D{"Tab dipilih"}
   D -- Aktif --> E["GET /loans/me?status=active"]
-  D -- Riwayat --> F["GET /loans/me?status=history"]
-  D -- Denda --> G["GET /fines/me"]
+  D -- Riwayat --> F["GET /loans/me/history"]
+  D -- Denda --> G["GET /loans/me/fines"]
   E --> H["Daftar dengan label dan tombol Perpanjang, Kalender"]
   F --> I["Daftar riwayat berpaginasi"]
   G --> J["Daftar denda dan total belum lunas"]
@@ -129,43 +129,44 @@ Tabel: `Loan`, `Fine`, `Book`, `BookCopy` (hanya baca).
 | Method | Path | Isi | Akses |
 |---|---|---|---|
 | GET | `/loans/me/summary` | Ringkasan kuota, terlambat, denda | Semua peran login |
-| GET | `/loans/me` | Daftar pinjaman milik sendiri | Semua peran login |
-| GET | `/fines/me` | Daftar denda milik sendiri | Semua peran login |
+| GET | `/loans/me` | Daftar pinjaman aktif milik sendiri | Semua peran login |
+| GET | `/loans/me/history` | Riwayat pinjaman (20 terakhir) | Semua peran login |
+| GET | `/loans/me/fines` | Denda milik sendiri | Semua peran login |
 
 **`GET /loans/me/summary`**
 ```json
 {
-  "activeLoans": 2, "maxActiveLoans": 3,
-  "overdueLoans": 1, "dueSoonLoans": 1,
+  "activeCount": 2, "maxActive": 3,
+  "overdueCount": 1,
   "unpaidFineTotal": 4000, "unpaidFineCount": 1,
-  "blockedFromBorrowing": true,
-  "blockReasons": ["HAS_UNPAID_FINE", "HAS_OVERDUE_LOAN"]
+  "blockedFromBorrowing": true
 }
 ```
 
-**`GET /loans/me`** — parameter: `status` (`active` atau `history`, wajib), `page`, `limit` (awal 10, maksimal 50). Item aktif:
+**`GET /loans/me`** — tanpa parameter; larik pinjaman `ACTIVE` milik pemanggil. Item:
 ```json
 {
-  "id": "c9d0...", "book": { "title": "Basis Data Lanjut", "author": "A. Pratama" },
-  "copyCode": "BK-000123", "borrowedAt": "2026-12-14T02:15:00.000Z",
+  "id": "c9d0...", "code": "BK-000123",
+  "bookId": "7a1f...", "title": "Basis Data Lanjut", "author": "A. Pratama",
+  "borrowedAt": "2026-12-14T02:15:00.000Z",
   "dueDate": "2026-12-21T15:59:59.000Z",
-  "daysLeft": 4, "warning": "NONE",
-  "overdue": false, "daysLate": 0, "estimatedFine": 0,
-  "canRenew": true, "renewBlockedReason": null, "renewalsLeft": 1
+  "renewCount": 0, "daysLeft": 4, "overdue": false,
+  "estimatedFine": 0,
+  "canRenew": true, "blockedReason": null, "waiting": 0
 }
 ```
-`warning`: `NONE`, `DUE_SOON`, `OVERDUE`. Item riwayat memuat `status` (`RETURNED` atau `LOST`), `returnedAt` atau `lostAt`, dan `fine` (nominal dan jenis, atau `null`).
+`waiting` = jumlah reservasi `WAITING` untuk judul itu; `blockedReason` salah satu `null`, `LOAN_OVERDUE`, `RENEWAL_LIMIT_REACHED`, `BOOK_HAS_WAITING_RESERVATIONS`.
 
-**`GET /fines/me`** — parameter: `paid` (`true`, `false`, tidak diisi untuk semua), `page`, `limit`.
+**`GET /loans/me/history`** → larik 20 pinjaman terakhir berstatus `RETURNED`/`LOST`: `{ id, status, borrowedAt, returnedAt, lostAt, copy: { code, book: { title } }, fine: { type, amount, paid } | null }`.
+
+
+**`GET /loans/me/fines`** → larik semua denda milik pemanggil (belum lunas lebih dulu, lalu terbaru):
 ```json
-{
-  "data": [
-    { "id": "f3a1...", "type": "LATE", "amount": 4000, "paid": false, "paidAt": null,
-      "createdAt": "2026-12-25T03:10:00.000Z", "book": { "title": "Basis Data Lanjut" } }
-  ],
-  "meta": { "page": 1, "limit": 10, "total": 1, "totalPages": 1 },
-  "unpaidTotal": 4000
-}
+[
+  { "id": "f3a1...", "type": "LATE", "amount": 4000, "paid": false, "paidAt": null,
+    "createdAt": "2026-12-25T03:10:00.000Z",
+    "loan": { "copy": { "book": { "title": "Basis Data Lanjut" } } } }
+]
 ```
 
 Semua kueri difilter `userId` dari token. Kueri ringkasan memakai agregat (`COUNT`, `SUM`) pada indeks `Loan(userId, status)` dan `Fine(paid)`.
@@ -175,7 +176,7 @@ Semua kueri difilter `userId` dari token. Kueri ringkasan memakai agregat (`COUN
 **`/my-loans`**
 - Kartu ringkasan: "Pinjaman aktif 2 dari 3", "Terlambat 1", "Denda belum lunas Rp4.000". Bila diblokir, kotak penjelasan: "Kamu belum bisa meminjam. Kembalikan buku yang terlambat dan lunasi denda ke petugas."
 - Tab Aktif: kartu pinjaman dengan lencana berwarna (hijau normal, kuning dekat, merah terlambat), sisa hari, tombol Perpanjang dan Tambah ke Kalender.
-- Tab Riwayat dan Denda: tabel di layar lebar, kartu di HP; paginasi.
+- Tab Riwayat dan Denda: daftar kartu responsif (satu bentuk di semua lebar layar); paginasi 10 butir per halaman.
 - Keadaan memuat (kerangka), kosong, dan gagal (tombol Coba lagi).
 
 **Spanduk** di bagian atas `/books` dan `/my-loans`: satu baris ringkas dengan tautan, dapat ditutup untuk sesi itu.
@@ -202,7 +203,7 @@ Responsif dari 360 px; warna tidak menjadi satu-satunya penanda (selalu disertai
 | ID | Kategori | Kebutuhan | Target |
 |---|---|---|---|
 | NFR-1 | Performa | `GET /loans/me/summary` | ≤ 300 ms p95 |
-| NFR-2 | Performa | `GET /loans/me` dan `GET /fines/me` | ≤ 400 ms p95 |
+| NFR-2 | Performa | `GET /loans/me` dan `GET /loans/me/fines` | ≤ 400 ms p95 |
 | NFR-3 | Performa | Halaman selesai tampil | ≤ 2 detik pada jaringan seluler biasa |
 | NFR-4 | Keamanan | Semua data difilter oleh identitas dari token | 0 kebocoran data antar anggota |
 | NFR-5 | Konsistensi | Label dan estimasi dihitung server pada saat permintaan | Tidak bergantung jam perangkat |

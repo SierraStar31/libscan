@@ -161,18 +161,20 @@ Permintaan: `{ "code": "BK-000123" }`
 Respons `200`:
 ```json
 {
-  "loan": {
-    "id": "c9d0...", "borrowedAt": "2026-12-14T02:15:00.000Z",
-    "dueDate": "2026-12-21T15:59:59.000Z", "returnedAt": "2026-12-25T03:10:00.000Z",
-    "overdue": true, "daysLate": 4
-  },
+  "ok": true,
   "member": { "name": "Rina Aulia", "nim": "2412005" },
-  "book": { "title": "Basis Data Lanjut", "copyCode": "BK-000123" },
-  "fine": { "id": "f3a1...", "type": "LATE", "amount": 4000 },
-  "copyOutcome": { "type": "HELD_FOR_RESERVATION", "reservedFor": "Dimas Putra", "expiresAt": "2026-12-27T15:59:59.000Z" }
+  "title": "Basis Data Lanjut",
+  "code": "BK-000123",
+  "borrowedAt": "2026-12-14T02:15:00.000Z",
+  "dueDate": "2026-12-21T15:59:59.000Z",
+  "returnedAt": "2026-12-25T03:10:00.000Z",
+  "daysLate": 4,
+  "fine": 4000,
+  "outcome": "reserved",
+  "reservedFor": "Dimas Putra"
 }
 ```
-`fine` bernilai `null` bila tidak terlambat. `copyOutcome.type`: `HELD_FOR_RESERVATION` atau `AVAILABLE`.
+`fine` bernilai `0` bila tidak terlambat. `outcome` bernilai `late` (ada denda), `reserved` (eksemplar ditahan untuk reservasi berikutnya), atau `available`; `reservedFor` berisi nama pemegang bila `outcome` `reserved`.
 
 Galat: `400 VALIDATION_FAILED`, `404 COPY_NOT_FOUND`, `409 NO_ACTIVE_LOAN`, `409 COPY_MARKED_LOST`, `403` bukan petugas.
 
@@ -183,7 +185,7 @@ Galat: `400 VALIDATION_FAILED`, `404 COPY_NOT_FOUND`, `409 NO_ACTIVE_LOAN`, `409
 2. Mulai transaksi. Cari pinjaman `ACTIVE` untuk eksemplar itu.
 3. Perbarui pinjaman dengan syarat `status = ACTIVE` (`updateMany`); jika 0 baris berubah, kembalikan 409 `NO_ACTIVE_LOAN`.
 4. Hitung hari terlambat; jika lebih dari 0, buat `Fine` (benturan indeks unik `loanId` ditangani sebagai pengembalian ganda, bukan galat server).
-5. Panggil `ReservationQueueService.promoteNext(bookId, copyId)` yang mengunci reservasi `WAITING` tertua (`FOR UPDATE SKIP LOCKED`); jika ada, ubah ke `READY` dan eksemplar ke `RESERVED`; jika tidak, eksemplar `AVAILABLE`.
+5. Panggil `promoteNextForCopy(bookId, copyId)` yang mengambil reservasi `WAITING` tertua (urutan `createdAt`, lalu `id`) dan mengklaimnya dengan `updateMany` bersyarat `status = WAITING`; jika berhasil, ubah ke `READY` dan eksemplar ke `RESERVED`; jika tidak, eksemplar `AVAILABLE`.
 6. Selesaikan transaksi.
 
 ## 12. Tampilan

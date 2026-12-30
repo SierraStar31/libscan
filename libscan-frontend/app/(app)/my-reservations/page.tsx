@@ -11,7 +11,6 @@ import { TabLinks } from "@/components/ui/tabs";
 import { requireUser } from "@/lib/auth/guard";
 import { formatDate, formatDayAndDate } from "@/lib/format";
 import { listMyReservations } from "@/lib/queries/reservations";
-import { expireStaleReservations } from "@/lib/services/reservation-queue";
 
 export const instant = false;
 
@@ -33,8 +32,7 @@ export default async function MyReservationsPage({
   const params = await searchParams;
   const tab = params.tab === "history" ? "history" : "active";
 
-  await expireStaleReservations();
-  const { active, history } = await listMyReservations(user.id);
+  const { active, history } = await listMyReservations();
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6">

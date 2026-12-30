@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ResendVerificationForm } from "./resend-form";
-import { verifyEmailAction } from "@/lib/actions/auth";
-import { hashToken } from "@/lib/auth/tokens";
-import { isPast } from "@/lib/time";
+import { VerifyEmailButton } from "./verify-button";
+import { backendFetch } from "@/lib/api";
 import { Alert } from "@/components/ui/alert";
-import { Button, buttonStyles } from "@/components/ui/button";
-import { prisma } from "@/lib/db";
+import { buttonStyles } from "@/components/ui/button";
 
 export const instant = false;
 
@@ -34,26 +32,15 @@ export default async function VerifyPage({ searchParams }: PageProps<"/verify">)
   if (forced && forcedStates.includes(forced as VerifyState)) {
     state = forced as VerifyState;
   } else if (raw) {
-    const token = await prisma.verificationToken.findUnique({
-      where: { tokenHash: hashToken(raw) },
-      select: {
-        usedAt: true,
-        expiresAt: true,
-        type: true,
-        user: { select: { status: true } },
-      },
-    });
-
-    if (!token || token.type !== "VERIFY_EMAIL") {
+    try {
+      const response = await backendFetch("/api/auth/validate-verify-token", {
+        method: "POST",
+        body: JSON.stringify({ token: raw }),
+      });
+      const data = (await response.json()) as { state?: VerifyState };
+      state = data.state ?? "invalid";
+    } catch {
       state = "invalid";
-    } else if (token.user.status === "ACTIVE") {
-      state = "active";
-    } else if (token.usedAt) {
-      state = "used";
-    } else if (isPast(token.expiresAt)) {
-      state = "expired";
-    } else {
-      state = "ready";
     }
   }
 
@@ -67,12 +54,7 @@ export default async function VerifyPage({ searchParams }: PageProps<"/verify">)
             Tekan tombol di bawah untuk mengaktifkan akunmu. Tautan hanya dipakai
             sekali.
           </p>
-          <form action={verifyEmailAction} className="mt-5">
-            <input type="hidden" name="token" value={raw} />
-            <Button type="submit" size="lg" className="w-full">
-              Verifikasi akun sekarang
-            </Button>
-          </form>
+          <VerifyEmailButton token={raw} />
         </>
       ) : null}
 

@@ -241,36 +241,37 @@ Permintaan:
 Respons `201`:
 ```json
 {
-  "message": "Pendaftaran berhasil. Cek email kampusmu untuk verifikasi.",
-  "email": "2412005@students.universitasmulia.ac.id",
-  "emailSent": true,
-  "expiresAt": "2026-12-15T02:00:00.000Z"
+  "notice": "Pendaftaran berhasil. Cek email kampusmu untuk verifikasi.",
+  "pendingEmail": "2412005@students.universitasmulia.ac.id",
+  "emailSent": true
 }
 ```
+Dalam mode demo (`DEMO_MODE=true`) respons menambah `demoEmail` dan `demoLink` agar tautan verifikasi bisa ditampilkan di layar.
+
 Respons galat validasi `400`:
 ```json
 {
   "statusCode": 400,
   "code": "VALIDATION_FAILED",
-  "message": "Data pendaftaran tidak valid",
-  "errors": [
-    { "field": "email", "message": "Email harus sama dengan NIM, contoh: 2412005@students.universitasmulia.ac.id" }
-  ]
+  "message": "Data yang dikirim tidak valid",
+  "errors": { "email": "Email harus sama dengan NIM, contoh: 2412005@students.universitasmulia.ac.id" }
 }
 ```
-Galat lain: `409 ACCOUNT_ALREADY_EXISTS` (akun aktif atau nonaktif), `429 RATE_LIMITED`.
+`errors` berupa objek `{ kolom: pesan }`, bukan larik.
+
+Galat lain: `409 ALREADY_EXISTS` (akun aktif atau nonaktif), `429 RATE_LIMITED`.
 
 **`POST /auth/verify-email`**
 
 Permintaan: `{ "token": "<token dari link>" }`
-Respons `200`: `{ "status": "VERIFIED" }` atau `{ "status": "ALREADY_ACTIVE" }`.
+Respons `200`: `{ "status": "ACTIVE" }`.
 Galat `400` dengan `code`: `TOKEN_INVALID` (tidak dikenal), `TOKEN_EXPIRED` (lewat 24 jam), `TOKEN_USED` (sudah dipakai atau dicabut dan akun belum aktif).
 
 **`POST /auth/resend-verification`**
 
-Permintaan: `{ "email": "2412005@students.universitasmulia.ac.id" }`
-Respons `202` selalu: `{ "message": "Jika email terdaftar dan belum diverifikasi, link baru telah dikirim." }`
-Galat `429 RATE_LIMITED` bila melewati BR-7.
+Permintaan: `{ "identifier": "2412005" }` (NIM atau email).
+Respons `200`: `{ "notice": "Jika email terdaftar dan belum diverifikasi, link baru telah dikirim." }`
+Galat `429 RATE_LIMITED` bila melewati BR-7 (jeda 60 detik).
 
 ### 11.3 Konfigurasi
 
@@ -332,9 +333,9 @@ Galat `429 RATE_LIMITED` bila melewati BR-7.
 | Pengiriman email gagal atau melewati batas waktu 10 detik | Akun tetap dibuat; `emailSent: false`; halaman menawarkan kirim ulang |
 | Link dibuka tanpa token | Pesan "Link tidak lengkap" |
 | Token dikenal tetapi kedaluwarsa | 400 `TOKEN_EXPIRED` dan tawaran kirim ulang |
-| Token sudah dipakai dan akun `ACTIVE` | 200 `ALREADY_ACTIVE` |
+| Token sudah dipakai dan akun `ACTIVE` | 400 `TOKEN_USED` |
 | Token sudah dipakai atau dicabut dan akun masih `PENDING` | 400 `TOKEN_USED`; anggota diminta memakai link terbaru atau kirim ulang |
-| Dua klik link yang sama bersamaan | Satu berhasil `VERIFIED`; yang lain `ALREADY_ACTIVE` atau `TOKEN_USED` |
+| Dua klik link yang sama bersamaan | Satu berhasil `ACTIVE`; yang lain `TOKEN_USED` |
 | Admin menonaktifkan akun lalu link lama diklik | Ditolak, status tetap `INACTIVE` |
 | Kirim ulang untuk email yang tidak terdaftar atau sudah aktif | 202 dengan pesan yang sama, tanpa mengirim email |
 | Kirim ulang lebih dari batas atau sebelum jeda 60 detik | 429 dengan pesan "Coba lagi beberapa saat" |
@@ -420,7 +421,7 @@ Yang diperhatikan setelah rilis: lonjakan galat pengiriman email, banyaknya `TOK
 | TC-15 | Klik link yang sama sesudah akun aktif | Tampil "Akun sudah aktif" | AC-15 |
 | TC-16 | Ubah `expiresAt` ke masa lalu, lalu klik link | `TOKEN_EXPIRED` dan tawaran kirim ulang | AC-16 |
 | TC-17 | Kirim token acak yang tidak dikenal | `TOKEN_INVALID` | AC-17 |
-| TC-18 | Dua klik link yang sama bersamaan | Satu `VERIFIED`; yang lain tidak mengaktifkan dua kali | AC-18 |
+| TC-18 | Dua klik link yang sama bersamaan | Satu `ACTIVE`; yang lain tidak mengaktifkan dua kali | AC-18 |
 | TC-19 | Kirim ulang untuk akun `PENDING` | Token lama dicabut; token baru dibuat; email terkirim | AC-19 |
 | TC-20 | Kirim ulang untuk email tak terdaftar dan untuk akun aktif | Respons 202 identik; tidak ada email | AC-20 |
 | TC-21 | Kirim ulang 4 kali dalam 1 jam, dan 2 kali dalam 60 detik | Permintaan ke-4 dan permintaan yang terlalu cepat ditolak 429 | AC-21 |

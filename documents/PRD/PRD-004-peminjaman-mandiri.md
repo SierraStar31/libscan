@@ -192,29 +192,33 @@ Indeks unik parsial dibuat lewat migrasi SQL (Prisma belum mendukungnya secara l
 **`GET /copies/:code`** → `200`
 ```json
 {
-  "code": "BK-000123", "status": "AVAILABLE",
-  "book": { "id": "7a1f...", "title": "Basis Data Lanjut", "author": "A. Pratama" },
+  "found": true,
+  "copy": {
+    "id": "c1a2...", "code": "BK-000123", "status": "AVAILABLE",
+    "title": "Basis Data Lanjut", "author": "A. Pratama", "bookId": "7a1f..."
+  },
   "canBorrow": true,
   "blockedReason": null,
-  "loanQuota": { "active": 1, "max": 3 }
+  "quota": { "active": 1, "max": 3 },
+  "fromReservation": false
 }
 ```
+`fromReservation` bernilai `true` bila eksemplar ini ditahan (`RESERVED`) untuk reservasi milik pemanggil sendiri; halaman `/scan` memakainya untuk menampilkan "Pinjam dari reservasi".
 `blockedReason` (bila `canBorrow` false): `COPY_NOT_AVAILABLE`, `COPY_RESERVED_FOR_OTHER`, `COPY_LOST`, `HAS_UNPAID_FINE`, `HAS_OVERDUE_LOAN`, `LOAN_LIMIT_REACHED`, `ALREADY_BORROWING_TITLE`, `BORROWED_BY_YOU`, `ACCOUNT_NOT_ACTIVE`. Pratinjau hanya memberi petunjuk; pemeriksaan resmi tetap pada `POST /loans/borrow`. Galat: `404 COPY_NOT_FOUND`.
 
 **`POST /loans/borrow`**
 
 Permintaan: `{ "code": "BK-000123" }`
 
-Respons `201`:
+Respons `200`:
 ```json
 {
   "loan": {
-    "id": "c9d0...", "borrowedAt": "2026-12-14T02:15:00.000Z",
-    "dueDate": "2026-12-21T15:59:59.000Z",
-    "book": { "title": "Basis Data Lanjut", "author": "A. Pratama" },
-    "copyCode": "BK-000123"
+    "id": "c9d0...", "title": "Basis Data Lanjut", "code": "BK-000123",
+    "borrowedAt": "2026-12-14T02:15:00.000Z",
+    "dueDate": "2026-12-21T15:59:59.000Z"
   },
-  "loanQuota": { "active": 2, "max": 3 }
+  "quota": { "active": 2, "max": 3 }
 }
 ```
 Galat: `400 VALIDATION_FAILED`, `404 COPY_NOT_FOUND`, `409` dengan salah satu `code` di atas (selain `COPY_NOT_FOUND`), `403 ACCOUNT_NOT_ACTIVE`.
@@ -229,7 +233,7 @@ Galat: `400 VALIDATION_FAILED`, `404 COPY_NOT_FOUND`, `409` dengan salah satu `c
 - Setelah QR terbaca: kartu pratinjau (judul, penulis, kode, status) dan tombol **Pinjam**. Jika tidak boleh, tombol nonaktif dan teks alasan dengan saran (tombol "Reservasi buku ini" bila alasannya `COPY_NOT_AVAILABLE`, tautan ke Pinjaman Saya bila `BORROWED_BY_YOU`).
 - Sisa kuota ditampilkan ("Kamu meminjam 1 dari 3 buku").
 - Kartu bukti setelah sukses: judul, tanggal pinjam, **jatuh tempo** (ditebalkan), tombol Tambah ke Kalender, Lihat Pinjaman Saya, dan Pindai buku lain.
-- Keadaan: meminta izin kamera, kamera aktif, kamera ditolak (penjelasan dan input manual), memproses, sukses, gagal.
+- Keadaan: meminta izin kamera, kamera aktif, kamera ditolak (penjelasan dan input manual), halaman bukan HTTPS (pesan "Buka lewat HTTPS" dan input manual), memproses, sukses, gagal.
 
 Halaman dioptimalkan untuk HP (layar 360 px ke atas, tombol minimal 44 px).
 
@@ -249,7 +253,7 @@ Halaman dioptimalkan untuk HP (layar 360 px ke atas, tombol minimal 44 px).
 | Sudah 3 pinjaman aktif | 409 `LOAN_LIMIT_REACHED` |
 | Sudah meminjam judul yang sama | 409 `ALREADY_BORROWING_TITLE` |
 | Akun `INACTIVE` atau `PENDING` | 403 `ACCOUNT_NOT_ACTIVE` (juga tertangkap oleh guard login) |
-| Dua anggota menekan Pinjam bersamaan pada eksemplar sama | Satu 201; yang lain 409 `COPY_NOT_AVAILABLE` |
+| Dua anggota menekan Pinjam bersamaan pada eksemplar sama | Satu 200; yang lain 409 `COPY_NOT_AVAILABLE` |
 | Satu anggota meminjam tiga eksemplar berbeda bersamaan saat sudah punya 2 pinjaman | Satu berhasil; sisanya 409 `LOAN_LIMIT_REACHED` |
 | Klik ganda pada tombol Pinjam | Permintaan kedua 409 (`BORROWED_BY_YOU`); hanya satu pinjaman tercatat |
 | Judul buku sudah dihapus (soft delete) tetapi eksemplar masih di rak | Tetap bisa dipinjam bila tersedia; penghapusan judul hanya boleh saat tidak ada eksemplar beredar (F-10) |
@@ -307,7 +311,7 @@ Diperhatikan: banyaknya penolakan per alasan (menunjukkan aturan mana yang palin
 
 | ID | Skenario | Hasil yang diharapkan | AC |
 |---|---|---|---|
-| TC-1 | Pindai eksemplar `AVAILABLE`, tekan Pinjam | 201; pinjaman `ACTIVE`; eksemplar `BORROWED`; jatuh tempo benar | AC-1, AC-2 |
+| TC-1 | Pindai eksemplar `AVAILABLE`, tekan Pinjam | 200; pinjaman `ACTIVE`; eksemplar `BORROWED`; jatuh tempo benar | AC-1, AC-2 |
 | TC-2 | Pinjam pukul 23.50 | Jatuh tempo 7 hari kemudian 23.59.59 zona kampus | AC-2 |
 | TC-3 | Pindai tanpa menekan Pinjam | Tidak ada pinjaman tercatat | AC-3 |
 | TC-4 | Pindai QR berisi URL biasa | Ditolak di browser | AC-4 |
@@ -319,10 +323,10 @@ Diperhatikan: banyaknya penolakan per alasan (menunjukkan aturan mana yang palin
 | TC-10 | Anggota dengan 3 pinjaman aktif | 409 `LOAN_LIMIT_REACHED` | AC-9 |
 | TC-11 | Pinjam eksemplar kedua dari judul yang sama | 409 `ALREADY_BORROWING_TITLE` | AC-10 |
 | TC-12 | Eksemplar `RESERVED` untuk anggota lain | 409 `COPY_RESERVED_FOR_OTHER` | AC-11 |
-| TC-13 | Pemilik reservasi `READY` meminjam | 201; reservasi `FULFILLED` | AC-12 |
+| TC-13 | Pemilik reservasi `READY` meminjam | 200; reservasi `FULFILLED` | AC-12 |
 | TC-14 | Pemilik reservasi meminjam setelah `expiresAt` | 409 | AC-12 |
 | TC-15 | Eksemplar `LOST` | 409 `COPY_LOST` | AC-13 |
-| TC-16 | Dua anggota menekan Pinjam bersamaan pada eksemplar sama | Satu 201, satu 409; satu pinjaman `ACTIVE` | AC-14 |
+| TC-16 | Dua anggota menekan Pinjam bersamaan pada eksemplar sama | Satu 200, satu 409; satu pinjaman `ACTIVE` | AC-14 |
 | TC-17 | Anggota dengan 2 pinjaman meminjam 3 eksemplar berbeda bersamaan | Tepat satu berhasil; total 3 | AC-15 |
 | TC-18 | Klik ganda tombol Pinjam | Satu pinjaman | AC-16 |
 | TC-19 | Panggil endpoint tanpa login, dan dengan akun nonaktif | 401, lalu 401/403 | AC-17 |

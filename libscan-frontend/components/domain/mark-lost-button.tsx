@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { markLostAction, type MarkLostState } from "@/lib/actions/admin";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { http, toApiError } from "@/lib/http";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -22,17 +23,39 @@ export function MarkLostButton({
   price: number;
   size?: "sm" | "md";
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
-  const [state, formAction, pending] = useActionState<MarkLostState, FormData>(
-    markLostAction,
-    {},
-  );
+  const [note, setNote] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
 
-  if (state.success) {
-    return (
-      <span className="text-xs font-medium text-danger">{state.success}</span>
-    );
+  async function submit() {
+    if (!confirmed) {
+      setError("Centang pernyataan konfirmasi dulu");
+      return;
+    }
+    setPending(true);
+    setError(null);
+    try {
+      const response = await http.post<{ ok: true; amount: number }>(
+        `/loans/${loanId}/mark-lost`,
+        { note },
+      );
+      setSuccess(
+        `Buku ditandai hilang. Denda Rp${response.data.amount.toLocaleString("id-ID")} telah dibuat`,
+      );
+      router.refresh();
+    } catch (err) {
+      setError(toApiError(err).message);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (success) {
+    return <span className="text-xs font-medium text-danger">{success}</span>;
   }
 
   return (
@@ -51,12 +74,14 @@ export function MarkLostButton({
             <Button variant="secondary" onClick={() => setOpen(false)}>
               Batal
             </Button>
-            <form action={formAction}>
-              <input type="hidden" name="loanId" value={loanId} />
-              <Button type="submit" variant="danger" disabled={!confirmed || pending}>
-                {pending ? "Memproses..." : "Konfirmasi"}
-              </Button>
-            </form>
+            <Button
+              type="button"
+              variant="danger"
+              onClick={() => void submit()}
+              disabled={!confirmed || pending}
+            >
+              {pending ? "Memproses..." : "Konfirmasi"}
+            </Button>
           </>
         }
       >
@@ -83,23 +108,23 @@ export function MarkLostButton({
             </label>
             <Textarea
               id="lost-note"
-              name="note"
               rows={2}
               maxLength={200}
               placeholder="Contoh: dilaporkan hilang di angkutan umum"
               className="mt-1.5"
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
             />
           </div>
 
           <Checkbox
             id="lost-confirm"
-            name="confirm"
             checked={confirmed}
             onChange={(event) => setConfirmed(event.target.checked)}
             label="Saya sudah memastikan pinjaman ini benar"
           />
 
-          {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
+          {error ? <Alert tone="danger">{error}</Alert> : null}
         </div>
       </Dialog>
     </>

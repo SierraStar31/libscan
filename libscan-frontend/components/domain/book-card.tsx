@@ -2,10 +2,10 @@ import Link from "next/link";
 import { AvailabilityBadge } from "./availability-badge";
 import type { BookListItem } from "@/lib/queries/books";
 
-export function BookCard({ book }: { book: BookListItem }) {
+export function BookCard({ book, from }: { book: BookListItem; from?: string }) {
   return (
     <Link
-      href={`/books/${book.id}`}
+      href={from ? `/books/${book.id}?from=${encodeURIComponent(from)}` : `/books/${book.id}`}
       className="group flex h-full flex-col justify-between gap-4 rounded-card border border-line bg-paper p-5 transition-colors hover:border-brand-700/40 hover:bg-brand-50/40"
     >
       <div>

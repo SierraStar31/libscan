@@ -11,7 +11,6 @@ import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { Select } from "@/components/ui/select";
 import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
-import { hideBookAction } from "@/lib/actions/books";
 import { requireRole } from "@/lib/auth/guard";
 import { formatRupiah } from "@/lib/format";
 import {
@@ -113,7 +112,7 @@ export default async function AdminBooksPage({
               name="hidden"
               value="1"
               defaultChecked={includeHidden}
-              className="size-4 rounded-badge accent-brand-700"
+              className="size-5 shrink-0 rounded-badge border-line accent-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2"
             />
             Tampilkan yang tersembunyi
           </label>
@@ -189,12 +188,13 @@ export default async function AdminBooksPage({
                         </Link>
                         {isAdmin && !book.hidden ? (
                           <ConfirmForm
-                            action={hideBookAction}
-                            fields={{ bookId: book.id }}
+                            method="post"
+                            path={`/admin/books/${book.id}/hide`}
                             triggerLabel="Hapus"
                             title="Sembunyikan judul"
                             description={`Sembunyikan ${book.title} dari katalog? Data pinjaman lama tetap tersimpan.`}
                             confirmLabel="Sembunyikan"
+                            redirectTo="/admin/books?hidden=1"
                           />
                         ) : null}
                       </div>

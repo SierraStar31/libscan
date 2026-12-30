@@ -140,20 +140,16 @@ Permintaan: `{ "note": "Dilaporkan hilang di angkutan umum" }` (opsional).
 
 Respons `200`:
 ```json
-{
-  "loan": { "id": "c9d0...", "status": "LOST", "lostAt": "2026-12-26T01:20:00.000Z" },
-  "copy": { "code": "BK-000123", "status": "LOST" },
-  "fine": { "id": "f9b2...", "type": "LOST", "amount": 85000, "paid": false },
-  "member": { "name": "Rina Aulia", "nim": "2412005", "unpaidTotal": 85000 }
-}
+{ "ok": true, "member": { "name": "Rina Aulia", "nim": "2412005" },
+  "title": "Basis Data Lanjut", "code": "BK-000123", "amount": 85000 }
 ```
-Galat: `400` (ID bukan UUID, catatan terlalu panjang), `404 LOAN_NOT_FOUND`, `409 LOAN_NOT_ACTIVE`, `403`.
+Galat: `404 LOAN_NOT_FOUND`, `409 LOAN_NOT_ACTIVE`, `409 LOAN_CHANGED`, `403`.
 
 **Langkah transaksi**
 1. Ambil pinjaman beserta eksemplar dan judulnya.
 2. Perbarui pinjaman dengan `updateMany` bersyarat `status = ACTIVE`; bila 0 baris berubah, batalkan dengan 409.
 3. Perbarui eksemplar menjadi `LOST`.
-4. Buat denda `LOST` dengan nominal `Book.price`.
+4. Buat denda `LOST` dengan nominal `Book.price`; catatan petugas disimpan di `Loan.lostNote`.
 5. Bila ada reservasi `READY` dengan `copyId` eksemplar itu, ubah menjadi `WAITING` dan kosongkan `copyId`, `readyAt`, dan `expiresAt`.
 6. Selesaikan transaksi.
 

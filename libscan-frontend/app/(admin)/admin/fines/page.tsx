@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PayFineButton } from "@/components/domain/pay-fine-button";
+import { PayAllFinesButton } from "@/components/domain/pay-all-fines-button";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { buttonStyles } from "@/components/ui/button";
@@ -15,10 +16,8 @@ import { Select } from "@/components/ui/select";
 import { Stat } from "@/components/ui/stat";
 import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
 import { TabLinks } from "@/components/ui/tabs";
-import { payAllFinesAction } from "@/lib/actions/admin";
 import { formatDate, formatRupiah } from "@/lib/format";
-import { getFineSummary, listFines } from "@/lib/queries/admin";
-import { prisma } from "@/lib/db";
+import { getFineSummary, listFines, searchMemberFine } from "@/lib/queries/admin";
 
 export const instant = false;
 
@@ -38,31 +37,14 @@ export default async function AdminFinesPage({
     params.type === "LATE" || params.type === "LOST" ? params.type : undefined;
   const page = Math.max(1, Number(params.page) || 1);
 
-  const [summary, result, searchedMember] = await Promise.all([
+  const [summary, result, searched] = await Promise.all([
     getFineSummary(),
     listFines({ q: q || undefined, paid: tab, type, page }),
-    q
-      ? prisma.user.findFirst({
-          where: {
-            OR: [
-              { nim: { startsWith: q } },
-              { name: { contains: q, mode: "insensitive" } },
-            ],
-          },
-          select: { id: true, name: true, nim: true },
-        })
-      : Promise.resolve(null),
+    q ? searchMemberFine(q) : Promise.resolve(null),
   ]);
 
-  const searchedUnpaid = searchedMember
-    ? await prisma.fine.aggregate({
-        where: { paid: false, loan: { userId: searchedMember.id } },
-        _sum: { amount: true },
-        _count: { _all: true },
-      })
-    : null;
-
-  const searchedTotal = searchedUnpaid?._sum.amount ?? 0;
+  const searchedMember = searched?.member ?? null;
+  const searchedTotal = searched?.unpaidTotal ?? 0;
 
   const makeHref = (nextPage: number) => {
     const sp = new URLSearchParams();
@@ -152,12 +134,11 @@ export default async function AdminFinesPage({
             title={`${searchedMember.name}${searchedMember.nim ? ` (${searchedMember.nim})` : ""}`}
             description={`Total denda belum lunas ${formatRupiah(searchedTotal)}`}
             action={
-              <form action={payAllFinesAction}>
-                <input type="hidden" name="userId" value={searchedMember.id} />
-                <button type="submit" className={buttonStyles("primary", "sm")}>
-                  Lunasi semua
-                </button>
-              </form>
+              <PayAllFinesButton
+                userId={searchedMember.id}
+                memberName={searchedMember.name}
+                total={searchedTotal}
+              />
             }
           />
         </Card>

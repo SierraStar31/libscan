@@ -69,7 +69,7 @@ Pengguna: semua pengguna sistem (anggota, petugas, admin) dan calon pengguna yan
 | `GET /books`, `GET /books/:id`, `GET /books/categories` | Ya | Ya | Ya | Ya |
 | `/auth/me`, `GET /copies/:code`, `/loans/borrow`, `/loans/me*`, `/loans/:id/renew`, `/fines/me`, `/reservations*` | Tidak | Ya | Ya | Ya |
 | `GET /loans`, `POST /loans/return`, `POST /loans/:id/mark-lost`, `GET /fines`, `POST /fines/:id/pay`, `/admin/books*` (kecuali hapus), `/admin/copies*`, `/admin/dashboard*` | Tidak | Tidak | Ya | Ya |
-| `DELETE /admin/books/:id`, `POST /admin/books/:id/restore`, `/admin/users*` | Tidak | Tidak | Tidak | Ya |
+| `POST /admin/books/:id/hide`, `POST /admin/books/:id/restore`, `/admin/users*` | Tidak | Tidak | Tidak | Ya |
 
 Petugas dan admin boleh juga meminjam buku seperti anggota. Tidak ada pengecualian "superadmin": admin tidak otomatis lolos endpoint, perannya harus tercantum.
 
@@ -168,13 +168,13 @@ Respons `200`:
 {
   "accessToken": "<jwt>",
   "expiresIn": 28800,
-  "user": { "id": "b1c2...", "name": "Rina Aulia", "nim": "2412005",
+  "user": { "id": "b1c2...", "name": "Rina Aulia",
             "email": "2412005@students.universitasmulia.ac.id", "role": "MEMBER" }
 }
 ```
 Galat: `400 VALIDATION_FAILED`, `401 INVALID_CREDENTIALS`, `403 ACCOUNT_NOT_VERIFIED`, `403 ACCOUNT_INACTIVE`, `429 RATE_LIMITED`.
 
-**`GET /auth/me`** → `200` `{ id, nim, email, name, role, status }`; `401` tanpa token.
+**`GET /auth/me`** → `200` `{ id, name, email, role }`; `401` tanpa token. NIM dan status tidak ikut dikirim karena tidak dipakai halaman mana pun.
 
 **Route di Next.js (bukan endpoint API)**
 

@@ -75,7 +75,7 @@ Pengguna: petugas (`STAFF`) dan admin (`ADMIN`). Anggota hanya melihat pinjamann
 | FR-3 | Filter `overdue=true` menampilkan pinjaman `ACTIVE` dengan jatuh tempo sebelum sekarang, diurut dari yang paling lama terlambat | US-2 |
 | FR-4 | Setiap item pinjaman terlambat memuat `daysLate` dan `estimatedFine` (hari terlambat x tarif per hari), dengan keterangan bahwa itu estimasi | US-2 |
 | FR-5 | Pencarian `q` mencocokkan NIM (awalan), nama anggota, judul, penulis, dan kode eksemplar, tanpa peka huruf besar-kecil | US-3 |
-| FR-6 | Filter rentang tanggal pinjam (`borrowedFrom`, `borrowedTo`) dan jatuh tempo sebelum tanggal tertentu (`dueBefore`) | US-1 |
+| FR-6 | Filter `status`, `overdue`, dan `q` (nama, awalan NIM, kode eksemplar, judul) | US-1 |
 | FR-7 | Pengurutan: jatuh tempo terdekat (awal untuk `active`), terbaru dipinjam, terlambat terlama | US-1 |
 | FR-8 | `GET /loans/summary` mengembalikan jumlah per kelompok: aktif, terlambat, jatuh tempo hari ini, dikembalikan 7 hari terakhir, hilang | US-1 |
 | FR-9 | `GET /loans/:id` mengembalikan detail pinjaman: anggota, buku, eksemplar, `borrowedAt`, `dueDate`, `renewCount`, `returnedAt` dan petugas pengonfirmasi, `lostAt` dan petugas penanda, denda terkait (tipe, nominal, status bayar), serta linimasa kejadian | US-4, US-6 |
@@ -131,19 +131,18 @@ Tabel yang dibaca: `Loan`, `User`, `Book`, `BookCopy`, `Fine` (lihat PRD-004 dan
 | GET | `/loans/summary` | Ringkasan jumlah | `STAFF`, `ADMIN` |
 | GET | `/loans/:id` | Detail dan linimasa | `STAFF`, `ADMIN` |
 
-**`GET /loans`** — parameter: `status`, `overdue`, `q`, `borrowedFrom`, `borrowedTo`, `dueBefore` (tanggal `YYYY-MM-DD`), `sort` (`due_asc`, `borrowed_desc`, `late_desc`), `page`, `limit`. Item:
+**`GET /loans`** — parameter: `status` (`active` | `returned` | `lost`), `overdue` (`true`), `q` (nama, awalan NIM, kode eksemplar, atau judul), `sort` (`due_asc` | `borrowed_desc`), `page`, `limit` (awal 20, maks 100). Item:
 ```json
 {
   "id": "c9d0...", "status": "ACTIVE",
-  "member": { "id": "u1...", "name": "Rina Aulia", "nim": "2412005" },
-  "book": { "title": "Basis Data Lanjut", "author": "A. Pratama" },
-  "copyCode": "BK-000123",
+  "user": { "name": "Rina Aulia", "nim": "2412005" },
+  "copy": { "code": "BK-000123", "book": { "title": "Basis Data Lanjut", "price": 85000 } },
   "borrowedAt": "2026-12-14T02:15:00.000Z", "dueDate": "2026-12-21T15:59:59.000Z",
-  "renewCount": 0, "overdue": true, "daysLate": 3, "estimatedFine": 3000,
-  "fine": null
+  "returnedAt": null, "lostAt": null, "renewCount": 0,
+  "fine": null, "daysLate": 3, "estimatedFine": 3000
 }
 ```
-Untuk `RETURNED` atau `LOST`, `fine` berisi `{ "type", "amount", "paid" }` bila ada, dan `estimatedFine` bernilai `null`.
+`daysLate` dan `estimatedFine` dihitung untuk pinjaman `ACTIVE`; untuk `RETURNED`/`LOST` keduanya `0`. `fine` berisi `{ "type", "amount", "paid" }` bila ada.
 
 **`GET /loans/summary`**
 ```json
@@ -153,23 +152,19 @@ Untuk `RETURNED` atau `LOST`, `fine` berisi `{ "type", "amount", "paid" }` bila 
 **`GET /loans/:id`**
 ```json
 {
-  "loan": { "id": "c9d0...", "status": "RETURNED", "borrowedAt": "...", "dueDate": "...",
-            "renewCount": 1, "returnedAt": "...", "returnedBy": { "name": "Pak Budi" } },
-  "member": { "name": "Rina Aulia", "nim": "2412005" },
-  "book": { "title": "Basis Data Lanjut", "author": "A. Pratama" },
-  "copyCode": "BK-000123",
-  "fine": { "id": "f3a1...", "type": "LATE", "amount": 4000, "paid": false },
-  "timeline": [
-    { "type": "BORROWED", "at": "2026-12-14T02:15:00.000Z" },
-    { "type": "RENEWED", "count": 1 },
-    { "type": "RETURNED", "at": "2026-12-25T03:10:00.000Z", "by": "Pak Budi" },
-    { "type": "FINE_CREATED", "at": "2026-12-25T03:10:00.000Z", "amount": 4000 }
-  ]
+  "id": "c9d0...", "status": "RETURNED", "borrowedAt": "...", "dueDate": "...",
+  "returnedAt": "...", "lostAt": null, "renewCount": 1,
+  "user": { "id": "u1...", "name": "Rina Aulia", "nim": "2412005" },
+  "copy": { "code": "BK-000123",
+            "book": { "id": "7a1f...", "title": "Basis Data Lanjut", "author": "A. Pratama", "price": 85000 } },
+  "returnedBy": { "name": "Pak Budi" }, "lostBy": null,
+  "fine": { "id": "f3a1...", "type": "LATE", "amount": 4000, "paid": false,
+            "paidAt": null, "note": null, "paidBy": null }
 }
 ```
-Galat: `400` (parameter tidak valid), `404 LOAN_NOT_FOUND`, `403`.
+Linimasa disusun halaman detail dari kolom-kolom ini (`borrowedAt`, `renewCount`, `returnedAt`, `lostAt`, `fine`); tidak ada bidang `timeline` di respons. Galat: `404 NOT_FOUND`, `403`.
 
-Pencarian memakai `ILIKE` terparameter; pencarian NIM memakai awalan (`LIKE 'prefix%'`) agar memanfaatkan indeks.
+Pencarian memakai `contains` terparameter (SQLite); pencarian NIM memakai awalan (`startsWith`) agar memanfaatkan indeks.
 
 ## 12. Tampilan
 
@@ -245,8 +240,8 @@ Log permintaan biasa tanpa isi respons. Diperhatikan: waktu respons daftar (NFR-
 | TC-3 | `overdue=true` | Hanya `ACTIVE` terlambat, urut paling lama | AC-3 |
 | TC-4 | Pinjaman terlambat 3 hari | `daysLate` 3 dan `estimatedFine` 3.000 | AC-4 |
 | TC-5 | Cari NIM, nama, judul, kode (huruf kecil) | Pinjaman yang cocok | AC-5 |
-| TC-6 | Filter rentang tanggal dan `dueBefore` | Sesuai rentang | AC-6 |
-| TC-7 | Tiga urutan | Urutan sesuai | AC-6 |
+| TC-6 | Filter `status`, `overdue`, dan `q` | Sesuai | AC-6 |
+| TC-7 | Dua urutan (`due_asc`, `borrowed_desc`) | Urutan sesuai | AC-6 |
 | TC-8 | `GET /loans/summary` | Angka sesuai definisi bagian 9 | AC-7 |
 | TC-9 | Klik kartu "Terlambat" | Filter terpasang dan tercermin di URL | AC-8 |
 | TC-10 | Detail pinjaman `RETURNED` dengan denda | Linimasa lengkap dan petugas pengonfirmasi | AC-9 |
@@ -268,7 +263,7 @@ Log permintaan biasa tanpa isi respons. Diperhatikan: waktu respons daftar (NFR-
 | AC-3 | Filter terlambat menampilkan pinjaman `ACTIVE` lewat jatuh tempo | FR-3, BR-1, G-2 |
 | AC-4 | Hari terlambat dan estimasi denda benar | FR-4, BR-2 |
 | AC-5 | Pencarian pada NIM, nama, judul, penulis, dan kode bekerja | FR-5, G-1 |
-| AC-6 | Filter tanggal dan pengurutan bekerja | FR-6, FR-7 |
+| AC-6 | Filter dan pengurutan bekerja | FR-6, FR-7 |
 | AC-7 | Ringkasan sesuai definisi | FR-8, BR-4, G-3 |
 | AC-8 | Kartu ringkasan berfungsi sebagai filter dan tercermin di URL | FR-12, FR-13 |
 | AC-9 | Detail memuat linimasa, petugas, dan denda | FR-9, FR-10, G-4 |

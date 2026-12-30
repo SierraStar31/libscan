@@ -4,12 +4,12 @@ import { notFound } from "next/navigation";
 import { AddCopiesButton } from "@/components/domain/add-copies";
 import { ConfirmForm } from "@/components/domain/confirm-form";
 import { Alert } from "@/components/ui/alert";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { copyStatus } from "@/lib/copy-status";
+import { Badge } from "@/components/ui/badge";
 import { buttonStyles } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icons";
 import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
-import { deleteCopyAction, restoreBookAction } from "@/lib/actions/books";
 import { requireRole } from "@/lib/auth/guard";
 import { formatRupiah } from "@/lib/format";
 import { getAdminBookDetail } from "@/lib/queries/admin";
@@ -18,13 +18,6 @@ export const instant = false;
 
 export const metadata: Metadata = {
   title: "Detail judul",
-};
-
-const copyStatus: Record<string, { label: string; tone: BadgeTone }> = {
-  AVAILABLE: { label: "Tersedia", tone: "success" },
-  BORROWED: { label: "Dipinjam", tone: "warning" },
-  RESERVED: { label: "Ditahan", tone: "info" },
-  LOST: { label: "Hilang", tone: "danger" },
 };
 
 export default async function AdminBookDetailPage({
@@ -73,13 +66,14 @@ export default async function AdminBookDetailPage({
               </Link>
               {book.hidden ? (
                 <ConfirmForm
-                  action={restoreBookAction}
-                  fields={{ bookId: book.id }}
+                  method="post"
+                  path={`/admin/books/${book.id}/restore`}
                   triggerLabel="Tampilkan lagi"
                   title="Tampilkan judul"
                   description={`Tampilkan ${book.title} kembali di katalog?`}
                   confirmLabel="Tampilkan"
                   variant="primary"
+                  redirectTo={`/admin/books/${book.id}?restored=1`}
                 />
               ) : null}
             </div>
@@ -160,12 +154,13 @@ export default async function AdminBookDetailPage({
                           </Link>
                           {deletable ? (
                             <ConfirmForm
-                              action={deleteCopyAction}
-                              fields={{ copyId: copy.id, bookId: book.id }}
+                              method="delete"
+                              path={`/admin/copies/${copy.id}`}
                               triggerLabel="Hapus"
                               title="Hapus eksemplar"
                               description={`Hapus eksemplar ${copy.code}? Kode tidak dipakai ulang.`}
                               confirmLabel="Hapus"
+                              redirectTo={`/admin/books/${book.id}?deleted=1`}
                             />
                           ) : (
                             <span className="text-xs text-muted">

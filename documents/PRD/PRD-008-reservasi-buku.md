@@ -77,7 +77,7 @@ Pengguna: semua peran yang login atas reservasinya sendiri. Anggota hanya meliha
 | FR-2 | Syarat membuat reservasi: akun `ACTIVE`; judul ada dan tidak dihapus; tidak ada eksemplar `AVAILABLE` tetapi ada minimal satu eksemplar beredar (bukan `LOST`); belum punya reservasi aktif (`WAITING` atau `READY`) untuk judul ini; tidak sedang meminjam judul ini; jumlah reservasi aktif kurang dari batas; tidak punya denda belum lunas atau pinjaman terlambat | US-1 |
 | FR-3 | `GET /reservations/me` mengembalikan reservasi milik pemanggil beserta status, posisi antrean (untuk `WAITING`), dan batas ambil (untuk `READY`) | US-2 |
 | FR-4 | Posisi antrean = jumlah reservasi `WAITING` untuk judul yang sama dengan `createdAt` lebih awal atau sama (urut `id`) ditambah satu | US-2 |
-| FR-5 | `POST /reservations/:id/cancel` membatalkan reservasi `WAITING` atau `READY` milik pemanggil; status menjadi `CANCELLED` | US-4 |
+| FR-5 | `DELETE /reservations/:id` membatalkan reservasi `WAITING` atau `READY` milik pemanggil; status menjadi `CANCELLED` | US-4 |
 | FR-6 | Jika yang dibatalkan berstatus `READY`, eksemplar yang ditahan dilepas dengan memanggil `promoteNext`: diberikan ke reservasi `WAITING` tertua atau menjadi `AVAILABLE` | US-4, US-5 |
 | FR-7 | `promoteNext(bookId, copyId)`: memilih reservasi `WAITING` tertua untuk judul itu dengan penguncian baris (`FOR UPDATE SKIP LOCKED`); jika ada, set reservasi `READY` dengan `copyId`, `readyAt`, `expiresAt` (sekarang + `RESERVATION_HOLD_DAYS` hari akhir hari) dan eksemplar `RESERVED`; jika tidak ada, eksemplar `AVAILABLE` | US-3 |
 | FR-8 | `promoteNext` dipanggil pada empat kejadian: pengembalian (F-05), pembatalan reservasi `READY` (FR-6), penghangusan (FR-10), dan penambahan eksemplar baru pada judul yang punya antrean (F-10) | US-5 |
@@ -183,27 +183,34 @@ Indeks unik parsial (migrasi SQL): `CREATE UNIQUE INDEX reservation_one_active_p
 | Method | Path | Isi | Akses |
 |---|---|---|---|
 | POST | `/reservations` | Membuat reservasi | Semua peran login |
-| GET | `/reservations/me` | Reservasi milik sendiri | Semua peran login |
-| POST | `/reservations/:id/cancel` | Membatalkan reservasi | Semua peran login (milik sendiri) |
+| GET | `/reservations/me` | Reservasi milik sendiri (`active` dan `history`) | Semua peran login |
+| GET | `/reservations/me/ready` | Reservasi READY yang menunggu diambil | Semua peran login |
+| GET | `/reservations/eligibility/:bookId` | Alasan boleh/tidak boleh mereservasi | Semua peran login |
+| DELETE | `/reservations/:id` | Membatalkan reservasi | Semua peran login (milik sendiri) |
 
-**`POST /reservations`** — permintaan `{ "bookId": "7a1f..." }`, respons `201`:
+**`POST /reservations`** — permintaan `{ "bookId": "7a1f..." }`, respons `200`:
 ```json
-{ "reservation": { "id": "r1...", "status": "WAITING", "position": 2,
-  "book": { "title": "Basis Data Lanjut" }, "createdAt": "2026-12-14T02:15:00.000Z" } }
+{ "id": "r1...", "status": "WAITING", "createdAt": "2026-12-14T02:15:00.000Z" }
 ```
-Galat: `400`, `404 BOOK_NOT_FOUND`, `409` dengan `code`: `COPY_AVAILABLE_NOW` (masih ada eksemplar tersedia), `NO_COPIES_IN_CIRCULATION`, `ALREADY_RESERVED`, `ALREADY_BORROWING_TITLE`, `RESERVATION_LIMIT_REACHED`, `HAS_UNPAID_FINE`, `HAS_OVERDUE_LOAN`, dan `403 ACCOUNT_NOT_ACTIVE`.
+Galat: `400`, `409` dengan `code`: `COPY_AVAILABLE_NOW` (masih ada eksemplar tersedia), `NO_COPIES_IN_CIRCULATION`, `ALREADY_RESERVED`, `ALREADY_BORROWING_TITLE`, `RESERVATION_LIMIT_REACHED`, `HAS_UNPAID_FINE`, `HAS_OVERDUE_LOAN`, dan `403 ACCOUNT_NOT_ACTIVE`.
 
-**`GET /reservations/me`** — parameter `status` (`active` atau `history`), `page`, `limit`. Item:
+**`GET /reservations/me`** → `200` `{ "active": [...], "history": [...] }` (tanpa paginasi). Item:
 ```json
-{ "id": "r1...", "status": "READY", "book": { "title": "Basis Data Lanjut" },
-  "copyCode": "BK-000123", "position": null,
-  "readyAt": "2026-12-15T01:00:00.000Z", "expiresAt": "2026-12-17T15:59:59.000Z" }
+{ "id": "r1...", "status": "READY", "createdAt": "2026-12-14T02:15:00.000Z",
+  "book": { "id": "7a1f...", "title": "Basis Data Lanjut", "author": "A. Pratama" },
+  "copy": { "code": "BK-000123" }, "position": null,
+  "readyAt": "2026-12-15T01:00:00.000Z", "expiresAt": "2026-12-17T15:59:59.000Z",
+  "cancelledAt": null }
 ```
-Untuk `WAITING`: `position` berisi angka, `copyCode` dan `expiresAt` `null`.
+Untuk `WAITING`: `position` berisi angka, `copy` dan `expiresAt` `null`. `history` berisi status `FULFILLED`, `EXPIRED`, `CANCELLED`.
 
-**`POST /reservations/:id/cancel`** → `200` `{ "reservation": { "id": "r1...", "status": "CANCELLED" } }`. Galat: `404 RESERVATION_NOT_FOUND`, `409 RESERVATION_NOT_CANCELLABLE` (status akhir).
+**`GET /reservations/me/ready`** → `200` satu reservasi `READY` teratas (`id`, `expiresAt`, `book.title`, `copy.code`) atau `null`.
 
-**Cron:** `@Cron('*/15 * * * *')` pada `ReservationsScheduler.expireOverdue()`.
+**`GET /reservations/eligibility/:bookId`** → `200` `{ "canReserve": true, "reason": null }`. `reason` salah satu `ReservationBlockReason` (lihat galat di atas) bila `canReserve` false.
+
+**`DELETE /reservations/:id`** → `200` `{ "status": "CANCELLED" }`. Galat: `409 NOT_CANCELLABLE` (tidak ditemukan atau status akhir).
+
+**Cron:** `@Cron('0 */15 * * * *')` pada `ReservationExpiryService.expireStale()`.
 
 **Konfigurasi:** `RESERVATION_HOLD_DAYS=2`, `MAX_ACTIVE_RESERVATIONS=2`, `APP_TIMEZONE=Asia/Makassar`.
 
@@ -246,7 +253,7 @@ Untuk `WAITING`: `position` berisi angka, `copyCode` dan `expiresAt` `null`.
 
 | ID | Kategori | Kebutuhan | Target |
 |---|---|---|---|
-| NFR-1 | Performa | `POST /reservations` dan `POST /reservations/:id/cancel` | ≤ 500 ms p95 |
+| NFR-1 | Performa | `POST /reservations` dan `DELETE /reservations/:id` | ≤ 500 ms p95 |
 | NFR-2 | Performa | `GET /reservations/me` | ≤ 400 ms p95 |
 | NFR-3 | Konkurensi | Promosi antrean paralel | Satu eksemplar paling banyak untuk satu reservasi; satu reservasi paling banyak satu eksemplar |
 | NFR-4 | Integritas | Perubahan reservasi dan eksemplar | Satu transaksi per kejadian |

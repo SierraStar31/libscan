@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ResetPasswordForm } from "./reset-form";
-import { hashToken } from "@/lib/auth/tokens";
-import { isPast } from "@/lib/time";
+import { backendFetch } from "@/lib/api";
 import { Alert } from "@/components/ui/alert";
 import { buttonStyles } from "@/components/ui/button";
-import { prisma } from "@/lib/db";
 
 export const instant = false;
 
@@ -40,26 +38,18 @@ export default async function ResetPasswordPage({
   let state: ResetState = "invalid";
 
   if (raw) {
-    const token = await prisma.verificationToken.findUnique({
-      where: { tokenHash: hashToken(raw) },
-      select: {
-        usedAt: true,
-        expiresAt: true,
-        type: true,
-        user: { select: { status: true } },
-      },
-    });
-
-    if (!token || token.type !== "RESET_PASSWORD") {
+    try {
+      const response = await backendFetch("/api/auth/validate-reset-token", {
+        method: "POST",
+        body: JSON.stringify({ token: raw }),
+      });
+      const data = (await response.json()) as {
+        valid?: boolean;
+        reason?: "invalid" | "used" | "expired";
+      };
+      state = data.valid ? "ready" : (data.reason ?? "invalid");
+    } catch {
       state = "invalid";
-    } else if (token.usedAt) {
-      state = "used";
-    } else if (isPast(token.expiresAt)) {
-      state = "expired";
-    } else if (token.user.status !== "ACTIVE") {
-      state = "invalid";
-    } else {
-      state = "ready";
     }
   }
 

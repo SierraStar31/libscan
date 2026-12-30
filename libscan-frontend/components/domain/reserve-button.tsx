@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
-import { reserveBookAction, type ReservationState } from "@/lib/actions/reservations";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { http, toApiError } from "@/lib/http";
 import { Button, buttonStyles } from "@/components/ui/button";
 
 export function ReserveButton({
@@ -16,10 +17,9 @@ export function ReserveButton({
   reason?: string | null;
   loggedIn: boolean;
 }) {
-  const [state, formAction, pending] = useActionState<ReservationState, FormData>(
-    reserveBookAction,
-    {},
-  );
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   if (!loggedIn) {
     return (
@@ -34,20 +34,33 @@ export function ReserveButton({
     );
   }
 
+  async function reserve() {
+    setPending(true);
+    setError(null);
+    try {
+      await http.post("/reservations", { bookId });
+      router.push("/my-reservations?created=1");
+      router.refresh();
+    } catch (err) {
+      setError(toApiError(err).message);
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
-    <form action={formAction} className="space-y-2">
-      <input type="hidden" name="bookId" value={bookId} />
-      <Button type="submit" disabled={!canReserve || pending}>
+    <div className="space-y-2">
+      <Button type="button" onClick={() => void reserve()} disabled={!canReserve || pending}>
         {pending ? "Memproses..." : "Reservasi"}
       </Button>
       {!canReserve && reason ? (
         <p className="text-xs text-muted">{reason}</p>
       ) : null}
-      {state.error ? (
+      {error ? (
         <p role="alert" className="text-xs font-medium text-danger">
-          {state.error}
+          {error}
         </p>
       ) : null}
-    </form>
+    </div>
   );
 }

@@ -1,48 +1,80 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
-import { resendVerificationAction, type AuthState } from "@/lib/actions/auth";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { resendVerificationSchema } from "@/lib/schemas/auth";
+import { http, toApiError } from "@/lib/http";
 import { Button } from "@/components/ui/button";
-import { Field } from "@/components/ui/field";
+import { describedBy, Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 
+type ResendValues = { identifier: string };
+
+type ResendResult = {
+  notice?: string;
+  emailSent?: boolean;
+  demoLink?: string;
+};
+
 export function ResendVerificationForm() {
-  const [state, formAction, pending] = useActionState<AuthState, FormData>(
-    resendVerificationAction,
-    {},
-  );
+  const [result, setResult] = useState<ResendResult | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<ResendValues>({
+    resolver: zodResolver(resendVerificationSchema),
+    defaultValues: { identifier: "" },
+  });
+
+  const onSubmit = handleSubmit(async (values) => {
+    setFormError(null);
+    try {
+      const response = await http.post<ResendResult>(
+        "/auth/resend-verification",
+        values,
+      );
+      setResult(response.data);
+    } catch (error) {
+      setFormError(toApiError(error).message);
+    }
+  });
 
   return (
-    <form action={formAction} className="mt-5 space-y-3">
-      <Field id="resend-email" label="Email kampus" error={state.fieldErrors?.identifier}>
+    <form onSubmit={onSubmit} className="mt-5 space-y-3" noValidate>
+      <Field id="resend-email" label="Email kampus" error={errors.identifier?.message}>
         <Input
           id="resend-email"
-          name="identifier"
           type="email"
           placeholder="2412005@students.universitasmulia.ac.id"
-          required
+          aria-invalid={errors.identifier ? true : undefined}
+          aria-describedby={describedBy("resend-email", undefined, errors.identifier?.message)}
+          {...register("identifier")}
         />
       </Field>
-      <Button type="submit" disabled={pending}>
-        {pending ? "Mengirim..." : "Kirim ulang link verifikasi"}
+      <Button type="submit" disabled={isSubmitting}>
+        {isSubmitting ? "Mengirim..." : "Kirim ulang link verifikasi"}
       </Button>
 
-      {state.notice ? (
-        <p className="text-sm text-ink-soft">{state.notice}</p>
+      {result?.notice ? (
+        <p className="text-sm text-ink-soft">{result.notice}</p>
       ) : null}
-      {state.error ? (
-        <p className="text-sm font-medium text-danger">{state.error}</p>
+      {formError ? (
+        <p className="text-sm font-medium text-danger">{formError}</p>
       ) : null}
-      {state.emailSent === false && !state.demoLink ? (
+      {result?.emailSent === false && !result.demoLink ? (
         <p className="text-sm font-medium text-warning">
           Email belum terkirim. Coba lagi beberapa saat lagi.
         </p>
       ) : null}
-      {state.demoLink ? (
+      {result?.demoLink ? (
         <p className="text-sm text-ink-soft">
           Mode demo,{" "}
-          <Link href={state.demoLink} className="font-medium text-brand-700 underline">
+          <Link href={result.demoLink} className="font-medium text-brand-700 underline">
             buka tautan verifikasi
           </Link>
         </p>
